@@ -45,4 +45,12 @@ BEGIN
 END 
 $$;
 
+-- 검사에 통과하면 실제 assets 테이블로 데이터를 옮김
+INSERT INTO assets (host_value, asset_name, asset_criticality)
+(
+    SELECT host_value, asset_name, asset_criticality
+    FROM seed_assets
+)
+ON CONFLICT DO NOTHING; -- 이미 있는 자산이면 오류를 내지 않고 건너뛰기
+
 COMMIT;  -- 트랜잭션 커밋
