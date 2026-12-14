@@ -3,7 +3,11 @@
 name = "collector-agent"
 version = "0.0.0"
 description = "수집 에이전트"
-dependencies = []
+
+requires-python = ">=3.12"
+dependencies = [
+    "confluent-kafka==2.16.2",  # python에서 kafka로 로그를 보낼 수 있게 하는 라이브러리
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
