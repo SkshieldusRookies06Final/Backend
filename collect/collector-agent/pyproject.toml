@@ -1,0 +1,9 @@
+# 수집 에이전트. Python 버전과 의존성은 담당이 정한다.
+[project]
+name = "collector-agent"
+version = "0.0.0"
+description = "수집 에이전트"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,4 @@
+// 게이트웨이(Spring Cloud Gateway) — 경로 · 토큰 확인.
+// 플러그인 · Java · Spring 버전은 루트 build.gradle이 준다. 여기에는 이 서비스가 쓰는 의존성만 적는다(버전 없이).
+dependencies {
+}

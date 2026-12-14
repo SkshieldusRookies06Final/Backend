@@ -1,0 +1,9 @@
+# 리플레이 스크립트. Python 버전과 의존성은 담당이 정한다.
+[project]
+name = "replay"
+version = "0.0.0"
+description = "리플레이 스크립트"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

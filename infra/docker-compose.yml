@@ -1,0 +1,16 @@
+# 로컬 컴포즈 — 견본 한 건이 수집 엔드포인트에서 검색 화면까지 가는 전 구간(G-01).
+# 서비스 정의는 G-01 태스크가 채운다. 무엇을 올리는지는 문서 레포(../../Document)의 docs/spec/G-01_Skeleton.md "이 기능이 하는 일"에 있다.
+#
+# 띄우는 법(저장소 루트에서):
+#   docker compose -f infra/docker-compose.yml --env-file .env up -d
+#   docker compose -f infra/docker-compose.yml --env-file .env --profile test run --rm test pytest -k <이름>
+#
+# 지킬 것:
+# - 이 파일은 backend 레포에 있다(ADR-154). 서비스 · Spark 작업 · 수집은 이 레포의 폴더를 빌드한다.
+#   경로는 이 파일 기준이다 — 예: build: ../services/auth
+# - 서비스마다 env_file로 ../.env와 ../.env.secrets를 읽는다(G-02 "G-01과 맞춘 것").
+# - PostgreSQL은 ../data/postgres-init을 /docker-entrypoint-initdb.d에 붙인다(G-01 "PostgreSQL 스키마 — 초기화 파일과 차례").
+# - Kafka의 바깥 리스너 이름은 SSL로, KAFKA_LOG_DIRS는 볼륨 경로로 둔다(G-01 "컴포즈의 Kafka 설정 둘").
+# - 인수조건 시험 컨테이너는 profiles: ["test"]인 서비스 test다. G02a-T-004가 만든다(build: ../tests/acceptance).
+
+services: {}

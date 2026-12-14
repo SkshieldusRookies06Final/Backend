@@ -1,0 +1,26 @@
+# Gradle · Java
+.gradle/
+build/
+out/
+*.class
+# sbt · Scala
+target/
+project/target/
+project/project/
+.bsp/
+.metals/
+.bloop/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+# 공통
+.idea/
+.vscode/
+*.iml
+.DS_Store
+.env
+.env.secrets
+*.log

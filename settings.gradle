@@ -1,0 +1,12 @@
+// JDK 21이 PC에 없으면 Gradle이 받아 온다(toolchain).
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'backend'
+
+include 'services:gateway'
+include 'services:auth'
+include 'services:alert'
+include 'services:search'
+include 'services:report'

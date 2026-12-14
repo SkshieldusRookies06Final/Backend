@@ -1,0 +1,49 @@
+// 게이트웨이와 서비스 넷의 공통 설정.
+// 버전: Java 21 · Spring Boot 4.2.0 · Spring Cloud 2026.0.0(Boot 4.2.0에 맞춘 판) — 문서 레포 공통 결정 기록 ADR-155.
+// 버전은 여기서만 바꾼다. 서비스의 build.gradle에는 버전을 적지 않는다.
+// group(패키지 이름)은 정하지 않았다. 서비스 담당이 첫 태스크에서 정해 적는다.
+plugins {
+    id 'org.springframework.boot' version '4.2.0' apply false
+    id 'io.spring.dependency-management' version '1.1.7' apply false
+}
+
+ext {
+    springCloudVersion = '2026.0.0'
+}
+
+subprojects {
+    if (!file('build.gradle').exists()) return   // services 같은 묶음 폴더는 건너뛴다
+
+    apply plugin: 'java'
+    apply plugin: 'org.springframework.boot'
+    apply plugin: 'io.spring.dependency-management'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
+        }
+    }
+
+    repositories {
+        mavenCentral()
+    }
+
+    dependencyManagement {
+        imports {
+            mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
+        }
+    }
+
+    dependencies {
+        testImplementation 'org.springframework.boot:spring-boot-starter-test'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+
+    tasks.named('test') {
+        useJUnitPlatform()
+    }
+}
