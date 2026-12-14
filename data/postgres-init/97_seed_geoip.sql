@@ -17,9 +17,9 @@ BEGIN;  -- 트랜잭션 시작
 -- IP 대역 CSV를 담을 임시 테이블(열 순서는 CSV 파일과 동일)
 CREATE TEMP TABLE seed_blocks (
     network cidr,   -- IP 대역
-    geoname_id text,    -- IP가 있는 국가의 번호
-    registered_country_geoname_id text, -- IP 대역이 등록된 국가의 번호
-    represented_country_geoname_id text, -- IP 사용자가 대표하는 국가의 번호
+    geoname_id text,    -- IP를 실제로 쓰는 곳으로 추정되는 국가의 번호
+    registered_country_geoname_id text, -- IP 대역을 받은 자가 등록한 국가의 번호
+    represented_country_geoname_id text, -- IP를 쓰는 자가 소속된 국가의 번호
     is_anonymous_proxy text,    -- 익명 프록시 여부(0 또는 1)
     is_satellite_provider text  -- 위성 인터넷 여부(0 또는 1)
 ) ON COMMIT DROP;
@@ -43,6 +43,16 @@ WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');    -- HEADER true: 첫 번째 �
 COPY seed_countries
 FROM '/docker-entrypoint-initdb.d/geoip/GeoLite2-Country-Locations-utf.csv'
 WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');
+
+-- 국가 번호로 두 테이블을 JOIN하여 실제 geoip 테이블에 넣을 데이터를 준비
+INSERT INTO geoip (network, country_code)
+(
+    SELECT b.network, coalesce(c.country_iso_code, r.country_iso_code)
+    FROM seed_blocks b  -- seed_block에는 국가가 번호로만 존재
+    LEFT JOIN seed_countries c ON c.geoname_id = b.geoname_id
+    LEFT JOIN seed_countries r ON r.geoname_id = b.registered_country_geoname_id
+    WHERE coalesce(c.country_iso_code, r.country_iso_code) IS NOT NULL
+);
 
 COMMIT;  -- 트랜잭션 커밋
 \endif
