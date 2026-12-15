@@ -12,3 +12,19 @@ def create_producer(bootstrap_servers):
         "enable.idempotence" : True,    # 두 번 저장되지 않게 멱등성 옵션 설정
         "delivery.timeout.ms" : SEND_TIMEOUT_SECONDS * 1000    # 브로커 확인 대기 시간 설정(ms)
     })
+
+# 로그 묶음을 Kafka 브로커로 보내고, 모두 저장 되었는지 확인하는 함수
+def send_batch(producer, topic, messages):
+    failed = False    # 브로커에 저장 실패 여부
+
+    def on_delivery(err, msg):
+        nonlocal failed # 함수 바깥의 failed 변수 사용을 위한 선언
+        if err is not None:
+            failed = True    # 브로커에 저장 실패 시 실패 여부를 True로 설정
+
+    # 메시지 하나씩 producer의 대기 줄에 넣음
+    for message in messages:
+        producer.produce(topic, value=message, on_delivery=on_delivery)
+
+    producer.flush()  # 대기 메시지를 모두 flush하고 모든 메시지의 on_delivery결과가 다 나올 때까지 대기 
+    return not failed    # 실패가 없으면 True 반환
