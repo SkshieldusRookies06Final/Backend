@@ -12,14 +12,25 @@ ALARM_SECONDS = 5 * 60  # 이 시간 동안 확인이 없으면 로그에 no_ack
 
 logger = logging.getLogger(__name__)
 
-# Kafka 브로커로 메시지를 보내는 프로듀서를 제작하는 함수
-def create_producer(bootstrap_servers):
-    return Producer({
+# 프로듀서 설정 딕셔너리를 만드는 함수
+def producer_config(bootstrap_servers, batch_max_bytes, ca_path=None):
+    config = {
         "bootstrap.servers" : bootstrap_servers,    # 처음 Kafka 접속 주소
-        "acks" : "all",    # 복제본을 가진 정상 상태인 브로커들이 메시지를 저장했는지 확인하기
+        "acks" : "all", # 복제본을 가진 정상 상태인 브로커들이 메시지를 저장했는지 확인하기
         "enable.idempotence" : True,    # 두 번 저장되지 않게 멱등성 옵션 설정
-        "delivery.timeout.ms" : SEND_TIMEOUT_SECONDS * 1000    # 브로커 확인 대기 시간 설정(ms)
-    })
+        "delivery.timeout.ms" : SEND_TIMEOUT_SECONDS * 1000,    # 브로커 확인 대기 시간 설정(ms)
+        "message.max.bytes" : batch_max_bytes,    # 한 요청(묶음) 크기 상한 -> collect_batch_max_bytes
+    }
+
+    if ca_path:    # 인증서 경로가 있으면 TLS
+        config["security.protocol"] = "SSL"
+        config["ssl.ca.location"] = ca_path
+        config["ssl.endpoint.identification.algorithm"] = "none"    # 주소 이름 검사 안 함(G-03)
+    return config
+
+# Kafka 브로커로 메시지를 보내는 프로듀서를 제작하는 함수
+def create_producer(bootstrap_servers, batch_max_bytes, ca_path=None):
+    return Producer(producer_config(bootstrap_servers, batch_max_bytes, ca_path))
 
 # 로그 묶음을 Kafka 브로커로 보내고, 모두 저장 되었는지 확인하는 함수
 def send_batch(producer, topic, messages):

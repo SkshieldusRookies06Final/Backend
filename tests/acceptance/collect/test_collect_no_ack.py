@@ -54,7 +54,7 @@ def test_collect_no_ack_keeps_position(silent_broker, tmp_path, monkeypatch, cap
     # send_batch를 test 동안 record_and_send로 변경
     monkeypatch.setattr(sender, "send_batch", record_and_send)
 
-    producer = sender.create_producer(silent_broker)    # 가짜 브로커로 연결
+    producer = sender.create_producer(silent_broker, 1048576)    # 가짜 브로커로 연결, batch 상한은 OWNERS.md 문서 기본값
     event = {"eventId": "B", "timestamp": 2000, "message": '{"eventName": "ConsoleLogin"}'}
     checkpoint = json.loads(saved_before)    # 저장된 체크포인트를 파이썬 dict로 변경하여 저장
 
