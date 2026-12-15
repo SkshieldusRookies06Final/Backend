@@ -2,7 +2,7 @@ import logging
 import pytest
 
 import collector_agent.sender as sender
-from collector_agent.sender import send_batch, send_until_acked
+from collector_agent.sender import send_batch, send_until_acked, producer_config
 from collector_agent.log_config import JsonFormatter
 
 # test에만 사용되는 가짜 producer 클래스
@@ -126,3 +126,18 @@ def test_send_until_acked_logs_no_ack_alarm_once(monkeypatch, clock, caplog):
     alarms = logs_of_type(caplog, "no_ack_alarm")
     assert len(alarms) == 1    # 계속 실패해도 한 번만 남김
     assert alarms[0].fields["no_ack_seconds"] >= sender.ALARM_SECONDS    # 5분이 지난 뒤에 남김
+
+# 인증서 경로가 없으면 평문이고, 묶음 상한은 받은 값 그대로
+def test_producer_config_without_ca_is_plaintext():
+    config = producer_config("localhost:9092", 1048576) # ca_path 없음
+
+    assert config["message.max.bytes"] == 1048576   
+    assert "security.protocol" not in config    # TLS 설정이 없어야 평문
+
+# 인증서 경로가 있으면 TLS
+def test_producer_config_with_ca_uses_tls():
+    config = producer_config("broker:9094", 1048576, ca_path="ca.pem")  # ca_path 존재
+
+    assert config["security.protocol"] == "SSL"
+    assert config["ssl.ca.location"] == "ca.pem"
+    assert config["ssl.endpoint.identification.algorithm"] == "none"

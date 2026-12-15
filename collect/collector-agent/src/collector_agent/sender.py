@@ -25,7 +25,8 @@ def producer_config(bootstrap_servers, batch_max_bytes, ca_path=None):
     if ca_path:    # 인증서 경로가 있으면 TLS
         config["security.protocol"] = "SSL"
         config["ssl.ca.location"] = ca_path
-        config["ssl.endpoint.identification.algorithm"] = "none"    # 주소 이름 검사 안 함(G-03)
+        # ssl.ca.location에 저장된 인증서만 믿고, 주소 이름은 추가로 검사하지 않음(G-03에서 명세)
+        config["ssl.endpoint.identification.algorithm"] = "none"
     return config
 
 # Kafka 브로커로 메시지를 보내는 프로듀서를 제작하는 함수
