@@ -1,5 +1,6 @@
 import json
 import os
+from collector_agent.sender import send_until_acked
 
 LOOKBACK_SECONDS = 900
 
@@ -20,9 +21,9 @@ def save_checkpoint(path, checkpoint):
         os.fsync(f.fileno())    # os가 디스크에 실제로 작성하기를 기다림
     os.replace(tmp_path, path)  # 파일 이름을 tmp_path -> path로 변경
 
-
+# 체크포인트를 갱신하는 함수
 def update_source(checkpoint, source, events):
-    if not events:
+    if not events:  # 새 로그가 없는 경우 아무것도 하지 않음
         return 
     # 체크포인트에서 기록 읽어오기
     record = checkpoint.get(source, {"timestamp" : 0, "event_ids" : {}})
@@ -44,3 +45,14 @@ def update_source(checkpoint, source, events):
     event_ids = kept
     # 체크포인트 갱신
     checkpoint[source] = {"timestamp" : latest, "event_ids" : event_ids}    
+
+# 로그 한 묶음을 확인받을 때까지 보낸 뒤, 그 소스의 체크포인트를 갱신해 파일에 쓰는 함수
+def send_and_save(producer, topic, source, events, checkpoint, path):
+    if not events:  # 새 로그가 없는 경우 아무것도 하지 않음
+        return
+    # 메시지 값은 원본 로그 그대로 반영
+    messages = [event["message"].encode("utf-8") for event in events]
+
+    send_until_acked(producer, topic, messages) # 로그 묶음 전송
+    update_source(checkpoint, source, events)   # 체크포인트 갱신
+    save_checkpoint(path, checkpoint)   # 체크포인트를 파일에 저장
