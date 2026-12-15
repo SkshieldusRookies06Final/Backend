@@ -3,10 +3,14 @@
 from confluent_kafka import Producer    
 
 import time
+import logging
 
 SEND_TIMEOUT_SECONDS = 30   # 한 묶음을 보낸 뒤 브로커의 확인을 기다리는 시간
 RETRY_FIRST_SECONDS = 1    # 처음 다시 보내기 전에 기다리는 시간으로, 두 배씩 늘어남
 RETRY_MAX_SECONDS = 60  # RETRY_FIRST_SECONDS의 최대값
+ALARM_SECONDS = 5 * 60  # 이 시간 동안 확인이 없으면 로그에 no_ack_alarm 넣음
+
+logger = logging.getLogger(__name__)
 
 # Kafka 브로커로 메시지를 보내는 프로듀서를 제작하는 함수
 def create_producer(bootstrap_servers):
@@ -38,8 +42,29 @@ def send_batch(producer, topic, messages):
 # kafka 브로커가 묶음을 모두 저장할 때까지 같은 묶음을 재전송하는 함수
 def send_until_acked(producer, topic, messages):
     wait_seconds = RETRY_FIRST_SECONDS    # 재전송까지 기다리는 시간
+    started_at = time.monotonic()   # 이 묶음을 처음 보내기 시작한 시각
+    alarmed = False # 로그에 no_ack_alarm을 남겼는지 여부
 
     while not send_batch(producer, topic, messages):    # send_batch가 True를 반환할 때까지 반복
+        # 재전송할 때마다 Warn 발생
+        logger.warning("브로커 확인이 없어 재전송",
+            extra = {"fields": {
+                "type" : "retry",
+                "message_count" : len(messages),
+                "wait_seconds" : wait_seconds, 
+            }})
+
+        no_ack_seconds = time.monotonic() - started_at
+        if not alarmed and no_ack_seconds >= ALARM_SECONDS:
+            # ALARM_SECONDS가 지나도록 확인이 없으면 Warn 발생
+            logger.warning("브로커 확인이 계속 없음",
+                extra = {"fields" : {
+                    "type" : "no_ack_alarm",
+                    "message_count" : len(messages),
+                    "no_ack_seconds" : int(no_ack_seconds),
+                }})
+            alarmed = True
+            
         time.sleep(wait_seconds)    # 바로 보내지 않고 wait_seconds만큼 기다림
         wait_seconds = min(wait_seconds * 2, RETRY_MAX_SECONDS)    # wait_seconds를 두 배로 늘리되, 최대값은 RETRY_MAX_SECONDS
 
