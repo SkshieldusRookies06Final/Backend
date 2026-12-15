@@ -2,7 +2,11 @@
 # sender.py -> confluent_kafka -> kafka 브로커
 from confluent_kafka import Producer    
 
+import time
+
 SEND_TIMEOUT_SECONDS = 30   # 한 묶음을 보낸 뒤 브로커의 확인을 기다리는 시간
+RETRY_FIRST_SECONDS = 1    # 처음 다시 보내기 전에 기다리는 시간으로, 두 배씩 늘어남
+RETRY_MAX_SECONDS = 60  # RETRY_FIRST_SECONDS의 최대값
 
 # Kafka 브로커로 메시지를 보내는 프로듀서를 제작하는 함수
 def create_producer(bootstrap_servers):
@@ -17,7 +21,9 @@ def create_producer(bootstrap_servers):
 def send_batch(producer, topic, messages):
     failed = False    # 브로커에 저장 실패 여부
 
-    def on_delivery(err, msg):
+    # on_delivery 함수는 kafka 라이브러리가 부르는 함수이고, 라이브러리는 err, msg 두 개의 인자가 필요
+    # msg를 사용하지 않아도 정의 되어야 함
+    def on_delivery(err, msg):  
         nonlocal failed # 함수 바깥의 failed 변수 사용을 위한 선언
         if err is not None:
             failed = True    # 브로커에 저장 실패 시 실패 여부를 True로 설정
@@ -28,3 +34,12 @@ def send_batch(producer, topic, messages):
 
     producer.flush()  # 대기 메시지를 모두 flush하고 모든 메시지의 on_delivery결과가 다 나올 때까지 대기 
     return not failed    # 실패가 없으면 True 반환
+
+# kafka 브로커가 묶음을 모두 저장할 때까지 같은 묶음을 재전송하는 함수
+def send_until_acked(producer, topic, messages):
+    wait_seconds = RETRY_FIRST_SECONDS    # 재전송까지 기다리는 시간
+
+    while not send_batch(producer, topic, messages):    # send_batch가 True를 반환할 때까지 반복
+        time.sleep(wait_seconds)    # 바로 보내지 않고 wait_seconds만큼 기다림
+        wait_seconds = min(wait_seconds * 2, RETRY_MAX_SECONDS)    # wait_seconds를 두 배로 늘리되, 최대값은 RETRY_MAX_SECONDS
+
