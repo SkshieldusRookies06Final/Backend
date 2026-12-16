@@ -53,7 +53,7 @@ def log_counts(counts):
     for name, count in counts.items():
         with count_lock:
             sent = count["sent"]    # 보낸 수
-            pending = count["pending"]  # 못 보낸 수
+            pending = count["pending"]  # 확인을 기다리거나 재전송 중인 건수
             count["sent"] = 0
 
         logger.info("로그 소스별 전송 건수",

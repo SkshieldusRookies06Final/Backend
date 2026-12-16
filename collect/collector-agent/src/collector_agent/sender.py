@@ -62,6 +62,7 @@ def send_until_acked(producer, topic, messages):
         logger.warning("브로커 확인이 없어 재전송",
             extra = {"fields": {
                 "type" : "retry",
+                "topic" : topic,
                 "message_count" : len(messages),
                 "wait_seconds" : wait_seconds, 
             }})
@@ -72,6 +73,7 @@ def send_until_acked(producer, topic, messages):
             logger.warning("브로커 확인이 계속 없음",
                 extra = {"fields" : {
                     "type" : "no_ack_alarm",
+                    "topic" : topic,
                     "message_count" : len(messages),
                     "no_ack_seconds" : int(no_ack_seconds),
                 }})

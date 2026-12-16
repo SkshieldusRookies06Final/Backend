@@ -112,6 +112,7 @@ def test_send_until_acked_logs_retry_each_time(monkeypatch, clock, caplog):
     retries = logs_of_type(caplog, "retry")
     assert len(retries) == 2    # 실패한 횟수만큼 retry 로그
     assert all(r.levelno == logging.WARNING for r in retries)    # 레벨은 Warn
+    assert all(r.fields["topic"] == "logs.raw.trail" for r in retries)    # 어느 소스의 재전송인지 확인
 
     printed = "\n".join(JsonFormatter().format(r) for r in caplog.records)
     assert "secret-log" not in printed
@@ -126,6 +127,7 @@ def test_send_until_acked_logs_no_ack_alarm_once(monkeypatch, clock, caplog):
     alarms = logs_of_type(caplog, "no_ack_alarm")
     assert len(alarms) == 1    # 계속 실패해도 한 번만 남김
     assert alarms[0].fields["no_ack_seconds"] >= sender.ALARM_SECONDS    # 5분이 지난 뒤에 남김
+    assert alarms[0].fields["topic"] == "logs.raw.trail"
 
 # 인증서 경로가 없으면 평문이고, 묶음 상한은 받은 값 그대로
 def test_producer_config_without_ca_is_plaintext():
