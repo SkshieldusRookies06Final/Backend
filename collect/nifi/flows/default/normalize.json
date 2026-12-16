@@ -1,0 +1,11 @@
+{
+  "flow" : {
+    "createdTimestamp" : 1797423320438,
+    "description" : "raw 토픽을 읽어 정규화 토픽에 쓰는 정규화 흐름",
+    "identifier" : "normalize",
+    "lastModifiedTimestamp" : 1797423320438,
+    "name" : "normalize",
+    "versionCount" : 0
+  },
+  "latest" : false
+}
