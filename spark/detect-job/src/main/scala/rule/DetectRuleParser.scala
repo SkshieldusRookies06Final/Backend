@@ -2,24 +2,17 @@ package spark.detectmodel.detect.rule
 
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 
-import DetectRule._
+import spark.detectmodel.detect.model.{DetectRule, RawRuleRow}
+import spark.detectmodel.detect.model.DetectRule._
 
-/**
- * DB의 날것 한 행을 검증해 "쓸 수 있는 규칙"으로 바꾸는 곳.
- *
- * 규칙을 쓰는 쪽(적재 · 대조)이 검사 코드까지 신경 쓰지 않도록, 검증과 JSON 해석만 여기 모아 두었다.
- * 틀린 행은 예외를 던져 배치를 멈추지 않고 `Left(이유들)`로 돌려준다 —
- * 규칙 하나가 이상하다고 탐지 전체가 멈추면 안 되기 때문이다(G-06a 「형식이 틀린 규칙 행은 그 규칙만 빼고 진행한다」).
- */
+
 private[detect] object DetectRuleParser {
-
-  private def mapper: ObjectMapper = Holder.mapper
 
   private object Holder {
     val mapper: ObjectMapper = new ObjectMapper()
   }
 
-
+  private def mapper: ObjectMapper = Holder.mapper
 
   /**
    * DB에서 읽은 날것 한 행을 규칙으로 바꾼다.
@@ -31,12 +24,15 @@ private[detect] object DetectRuleParser {
   def fromRow(row: RawRuleRow): Either[Vector[String], DetectRule] = {
     val problems = Vector.newBuilder[String]
 
+    // 규칙 번호가 `R-` + 숫자 세 자리 형식인가 — 다른 코드 · 알림이 이 번호로 규칙을 가리키므로 형식을 강제한다
     if (row.id == null || !row.id.matches(IdPattern))
       problems += s"id '${nullToText(row.id)}' 가 'R-' + 숫자 세 자리 형식이 아니다"
 
+    // 대조 방식이 지금 엔진이 아는 값인가 — 모르는 방식으로 규칙을 만들면 대조할 방법이 없다
     if (!AllowedEngines.contains(row.engine))
       problems += s"engine '${nullToText(row.engine)}' 은 ${AllowedEngines.toVector.sorted.mkString(" · ")} 가운데 하나여야 한다"
 
+    // 볼 로그 소스가 있어야 규칙이 의미를 가진다. 또한 모르는 소스 이름은 오타일 가능성이 커서 받지 않는다
     if (row.sourceTypes.isEmpty)
       problems += "source_types 가 비었다(로그 소스 하나 이상이어야 한다)"
     else {
@@ -66,6 +62,7 @@ private[detect] object DetectRuleParser {
 
     val found = problems.result()
     (found.isEmpty, condition) match {
+      // 검증도 통과하고 조건도 해석됐을 때만 규칙이 된다. 이름만 비어 있으면 빈 문자열로 채운다(NULL 방지)
       case (true, Right(cond)) =>
         Right(
           DetectRule(
@@ -81,10 +78,22 @@ private[detect] object DetectRuleParser {
             updatedAt = row.updatedAt
           )
         )
+      // 하나라도 걸리면 이 행은 뺀다(조건 파싱 실패만 있어도 이유 목록에 이미 들어가 있다)
       case _ => Left(found)
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // condition JSON 파싱 — 모양은 { "all": [ { "field": ..., "op": ..., "value": ... } ] }
+  // (모양의 정본: 손인선님_협의답변 부록 A. 키 이름은 T-002가 넓히며 확정한다)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * 조건 JSON 문자열을 `Condition`으로 바꾼다. 읽히지 않거나 모양이 다르면 `Left(이유)`.
+   *
+   * 지금은 `{"all": [ 한 줄 ]}`만 받는다 — 여러 줄 AND · 중첩 경로 · `equal` 외 연산자는 T-002의 몫이라
+   * 여기서 미리 받아 두지 않는다(받아 두면 T-002에서 같은 판단을 두 번 하게 된다).
+   */
   def parseCondition(json: String): Either[String, Condition] = {
     // 빈 값은 JSON으로 읽기도 전에 걸러 낸다(사용자에게 "비었다"고 알려 주는 편이 더 분명하다)
     if (json == null || json.trim.isEmpty) return Left("condition 이 비었다")

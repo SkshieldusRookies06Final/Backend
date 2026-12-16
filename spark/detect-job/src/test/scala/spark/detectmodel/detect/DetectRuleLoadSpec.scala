@@ -1,0 +1,727 @@
+package spark.detectmodel.detect
+
+import java.lang.reflect.{InvocationHandler, Method, Proxy}
+import java.sql.{Connection, Driver, DriverManager, DriverPropertyInfo, SQLException, Timestamp}
+import java.time.Instant
+import java.util.Properties
+import java.util.concurrent.atomic.AtomicReference
+
+import scala.collection.mutable
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.apache.spark.sql.{DataFrame, Encoders, Row, SparkSession}
+import org.scalatest.BeforeAndAfterAll
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+
+import spark.detectmodel.detect.alarm.AlarmSink
+import spark.detectmodel.detect.job.{BatchOutcome, DetectJob}
+import spark.detectmodel.detect.loader.{DbSettings, JdbcRuleRowSource, RefreshResult, RuleLoader, RuleRowSource}
+import spark.detectmodel.detect.model.{DetectRule, RawRuleRow, RuleSet}
+import spark.detectmodel.detect.rule.{DetectRuleParser, RuleHashing}
+import spark.detectmodel.detect.runtime.RuleBroadcaster
+
+/**
+ * G06a-T-001 단위 테스트 — 규칙 테이블 로딩과 최소 대조.
+ *
+ * DB가 없어도 도는 것이 이 테스트의 목표다. JDBC 경로는 가짜 커넥션(Proxy)으로,
+ * "규칙 행을 더해도 코드를 안 고친다"는 **로컬 Spark**로 확인한다.
+ */
+final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll {
+
+  private val mapper = new ObjectMapper()
+
+  // ---------------------------------------------------------------------------
+  // 로컬 Spark (규칙 행 하나를 더해도 코드를 안 고치는 것을 진짜 Spark로 본다)
+  // ---------------------------------------------------------------------------
+
+  private var spark: SparkSession = _
+
+  override def beforeAll(): Unit = {
+    super.beforeAll()
+    FakeJdbc.install()
+    spark = SparkSession
+      .builder()
+      .master("local[2]")
+      .appName("G06a-T-001 DetectRuleLoadSpec")
+      .config("spark.ui.enabled", "false")
+      .config("spark.sql.shuffle.partitions", "2")
+      .config("spark.driver.host", "127.0.0.1")
+      .config("spark.driver.bindAddress", "127.0.0.1")
+      .getOrCreate()
+    spark.sparkContext.setLogLevel("ERROR")
+  }
+
+  override def afterAll(): Unit = {
+    try {
+      if (spark != null) spark.stop()
+    } finally {
+      FakeJdbc.uninstall()
+      super.afterAll()
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 테스트용 값 · 도구
+  // ---------------------------------------------------------------------------
+
+  /** 규칙 행 하나 — 값은 정본 열 10칸 그대로다. */
+  private def ruleRow(
+      id: String = "R-002",
+      name: String = "루트 계정 사용",
+      engine: String = "simple",
+      sourceTypes: Vector[String] = Vector("cloudtrail"),
+      condition: String = """{"all": [{"field": "user_type", "op": "equal", "value": "Root"}]}""",
+      onMissing: Option[String] = Some("skip"),
+      priority: String = "P1",
+      groupBy: String = "cloud_account",
+      description: Option[String] = Some("행위 계정의 종류가 Root인 모든 활동(조회 포함)에 울린다."),
+      updatedAt: Option[Instant] = Some(Instant.parse("2026-12-14T08:00:00Z"))
+  ): RawRuleRow =
+    RawRuleRow(id, name, engine, sourceTypes, condition, onMissing, priority, groupBy, description, updatedAt)
+
+  /** 이벤트 하나 — 이벤트 스키마(02-1)의 필수 필드를 채우고 나머지를 더한다. */
+  private def eventJson(
+      eventId: String,
+      fields: (String, String)*
+  ): String = {
+    val node = mapper.createObjectNode()
+    node.put("event_id", eventId)
+    node.put("@timestamp", "2026-12-14T08:05:00Z")
+    node.put("event_count", 1)
+    node.put("ingested_at", "2026-12-14T08:05:02Z")
+    node.put("source_type", "cloudtrail")
+    node.put("host", "acct-123456789012")
+    node.put("message", "이벤트 한 줄")
+    node.put("raw", "{}")
+    fields.foreach { case (key, value) => node.put(key, value) }
+    mapper.writeValueAsString(node)
+  }
+
+  /** 메모리 규칙 원본 — 행을 더하고 · 고치고 · 지우고 · 불통을 흉내 낸다. */
+  private final class InMemoryRuleSource(initial: Vector[RawRuleRow]) extends RuleRowSource {
+    @volatile var rows: Vector[RawRuleRow]      = initial
+    @volatile var failure: Option[Throwable]    = None
+    @volatile var reads: Int                    = 0
+
+    override def readRows(): Seq[RawRuleRow] = {
+      reads += 1
+      failure.foreach(throw _)
+      rows
+    }
+    override def describe: String = "메모리 규칙 원본(테스트)"
+  }
+
+  private def newLoader(rows: RawRuleRow*): (RuleLoader, InMemoryRuleSource, AlarmSink.TestLog) = {
+    val source = new InMemoryRuleSource(rows.toVector)
+    val alarms = new AlarmSink.TestLog
+    (new RuleLoader(source, alarms), source, alarms)
+  }
+
+  private def parsedAlert(json: String) = mapper.readTree(json)
+
+  /** 배치 하나를 돌리고 나온 알림 메시지를 모은다(`alerts.new`에 쓸 값 그대로). */
+  private def runBatch(
+      loader: RuleLoader,
+      broadcaster: RuleBroadcaster,
+      events: Seq[String]
+  ): (Vector[(String, String)], BatchOutcome) = {
+    implicit val encoder = Encoders.STRING
+    val batch: DataFrame = spark.createDataset(events).toDF("json")
+    val captured         = mutable.ArrayBuffer.empty[(String, String)]
+    val write: DetectJob.AlertWrite = (alerts: DataFrame, _: Long) =>
+      alerts.collect().foreach { (row: Row) =>
+        captured += ((row.getString(0), row.getString(1)))
+      }
+    val outcome = DetectJob.processBatch(
+      spark,
+      loader,
+      broadcaster,
+      batch,
+      0L,
+      ruleWaitMillis = 1000L,
+      write = write
+    )
+    (captured.toVector, outcome)
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1. 열 10칸 매핑
+  // ---------------------------------------------------------------------------
+
+  "규칙 로딩" should "열 10칸을 그대로 옮긴다(description NULL · updated_at 포함)" in {
+    val updatedAt = Instant.parse("2026-12-14T08:11:22.345Z")
+    val dbRow: Map[String, Any] = Map(
+      "id"           -> "R-002",
+      "name"         -> "루트 계정 사용",
+      "engine"       -> "simple",
+      "source_types" -> Seq("cloudtrail"),
+      "condition"    -> """{"all": [{"field": "user_type", "op": "equal", "value": "Root"}]}""",
+      "on_missing"   -> null, // 비워 두면 skip
+      "priority"     -> "P1",
+      "group_by"     -> "cloud_account",
+      "description"  -> null, // 선택 칸 — NULL 허용
+      "updated_at"   -> Timestamp.from(updatedAt)
+    )
+    val fake = new FakeJdbc(Vector(dbRow))
+    FakeJdbc.next.set(() => fake.connection)
+
+    val rows = new JdbcRuleRowSource(DbSettings("jdbc:fake:detect-rules", "detect_job", "secret")).readRows()
+
+    rows.size shouldBe 1
+    val row = rows.head
+    row.id shouldBe "R-002"
+    row.name shouldBe "루트 계정 사용"
+    row.engine shouldBe "simple"
+    row.sourceTypes shouldBe Vector("cloudtrail")     // text[] 매핑
+    row.conditionText should include("\"user_type\"") // condition::text
+    row.onMissing shouldBe None                       // 비어 있으면 None → skip
+    row.priority shouldBe "P1"
+    row.groupBy shouldBe "cloud_account"
+    row.description shouldBe None                     // NULL → None
+    row.updatedAt shouldBe Some(updatedAt)            // timestamptz → Instant
+
+    // 읽은 행이 곧 규칙이 된다(검증을 통과한다)
+    val rule = DetectRuleParser.fromRow(row).right.get
+    rule.onMissing shouldBe "skip"
+    rule.condition.single shouldBe DetectRule.ConditionLine("user_type", "equal", "Root")
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. 읽기 전용
+  // ---------------------------------------------------------------------------
+
+  "탐지 작업" should "규칙을 PostgreSQL에서 읽기만 한다(SELECT 한 문장 · 읽기 전용 커넥션)" in {
+    RuleRowSource.SelectSql.trim should startWith("SELECT")
+    RuleRowSource.SelectSql should include("FROM detect_rules")
+    RuleRowSource.SelectSql should include("ORDER BY id")
+    Seq("id", "name", "engine", "source_types", "condition::text", "on_missing", "priority", "group_by", "description", "updated_at")
+      .foreach(column => RuleRowSource.SelectSql should include(column))
+
+    val lower = RuleRowSource.SelectSql.toLowerCase
+    Seq("insert", "update", "delete", "truncate", "create", "drop", "alter", "grant", "copy")
+      .foreach(keyword => withClue(s"쓰기 문장이 섞였다: $keyword") {
+        lower should not include s" $keyword "
+      })
+    lower.split(";").count(_.trim.nonEmpty) shouldBe 1 // 문장 하나
+
+    // 실제 호출 경로도 읽기 전용 커넥션 · 읽기 전용 결과셋으로만 돈다
+    val fake = new FakeJdbc(Vector(Map(
+      "id" -> "R-002", "name" -> "루트 계정 사용", "engine" -> "simple",
+      "source_types" -> Seq("cloudtrail"),
+      "condition" -> """{"all": [{"field": "user_type", "op": "equal", "value": "Root"}]}""",
+      "on_missing" -> "skip", "priority" -> "P1", "group_by" -> "cloud_account",
+      "description" -> null, "updated_at" -> Timestamp.from(Instant.parse("2026-12-14T08:00:00Z"))
+    )))
+    FakeJdbc.next.set(() => fake.connection)
+
+    new JdbcRuleRowSource(DbSettings("jdbc:fake:detect-rules", "detect_job", "secret")).readRows()
+
+    fake.readOnly shouldBe Some(true)          // setReadOnly(true)
+    fake.rolledBack shouldBe true              // 열린 트랜잭션은 되돌려 정리한다
+    fake.closed shouldBe true
+    fake.executedSql should not be empty
+    fake.executedSql.foreach { sql =>
+      sql.trim.toUpperCase should startWith("SELECT")
+      sql should not include "detect_rules WHERE" // 전체를 읽는다(규칙셋 서명을 만들려면 전부 필요)
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. 형식 틀린 규칙 행은 그 규칙만 뺀다
+  // ---------------------------------------------------------------------------
+
+  it should "id 형식이 아닌 행은 그 규칙만 뺀다" in {
+    val ruleSet = RuleSet.fromRows(
+      Vector(
+        ruleRow(id = "R-002"),
+        ruleRow(id = "X-99", name = "형식 틀린 번호"),
+        ruleRow(id = "R-1234", name = "네 자리 번호"),
+        ruleRow(id = "R-12", name = "두 자리 번호"),
+        ruleRow(id = "r-003", name = "소문자")
+      )
+    )
+
+    ruleSet.rules.map(_.id) shouldBe Vector("R-002")
+    ruleSet.rejected.map(_.id).toSet shouldBe Set("X-99", "R-1234", "R-12", "r-003")
+    ruleSet.rejected.foreach { rejected =>
+      rejected.reasons.exists(_.contains("형식이 아니다")) shouldBe true
+    }
+  }
+
+  it should "condition 내부 모양이 틀린 행은 그 규칙만 뺀다" in {
+    val broken = Vector(
+      ruleRow(id = "R-101", condition = """{"all": []}"""),
+      ruleRow(id = "R-102", condition = """[{"field": "user_type"}]"""),
+      ruleRow(id = "R-103", condition = """{"all": [{"field": "user_type", "op": "equal", "value": "Root"}"""),
+      ruleRow(id = "R-104", condition = """{"all": [{"field": "user_type", "op": "in", "value": ["Root"]}]}"""),
+      ruleRow(id = "R-105", condition = """{"all": [{"field": "user_type", "op": "equal"}]}"""),
+      ruleRow(id = "R-106", condition = """{"all": [{"field": "raw.requestParameters.policyArn", "op": "equal", "value": "arn:aws:iam::aws:policy/AdministratorAccess"}]}"""),
+      ruleRow(id = "R-107", condition = """{"all": [{"field": "a", "op": "equal", "value": "1"}, {"field": "b", "op": "equal", "value": "2"}]}"""),
+      ruleRow(id = "R-108", condition = """{"match": [{"field": "a", "op": "equal", "value": "1"}]}""")
+    )
+    val ruleSet = RuleSet.fromRows(ruleRow(id = "R-002") +: broken)
+
+    ruleSet.rules.map(_.id) shouldBe Vector("R-002")
+    ruleSet.rejected.map(_.id).toSet shouldBe broken.map(_.id).toSet
+
+    // 왜 빠졌는지 남는다(운영자가 테이블을 고칠 수 있게)
+    val reasons = ruleSet.rejected.flatMap(_.reasons).mkString(" ")
+    reasons should include("여러 줄")
+    reasons should include("T-002")
+    reasons should include("JSON으로 읽히지 않는다")
+  }
+
+  it should "허용 값이 아닌 engine · priority · on_missing · source_types 도 그 규칙만 뺀다" in {
+    val ruleSet = RuleSet.fromRows(
+      Vector(
+        ruleRow(id = "R-002"),
+        ruleRow(id = "R-201", engine = "window"),
+        ruleRow(id = "R-202", priority = "P9"),
+        ruleRow(id = "R-203", onMissing = Some("error")),
+        ruleRow(id = "R-204", sourceTypes = Vector("modsec")),
+        ruleRow(id = "R-205", sourceTypes = Vector.empty)
+      )
+    )
+    ruleSet.rules.map(_.id) shouldBe Vector("R-002")
+    ruleSet.rejected.map(_.id).toSet shouldBe Set("R-201", "R-202", "R-203", "R-204", "R-205")
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. 규칙셋 서명 — 추가 · 수정 · 삭제
+  // ---------------------------------------------------------------------------
+
+  "규칙셋 서명" should "규칙의 추가 · 수정 · 삭제를 모두 잡는다" in {
+    val base    = Vector(ruleRow(id = "R-002"), ruleRow(id = "R-003", name = "관리자 권한 부여"))
+    val same    = Vector(ruleRow(id = "R-002"), ruleRow(id = "R-003", name = "관리자 권한 부여"))
+    val added   = base :+ ruleRow(id = "R-004", name = "보안 그룹 전체 개방")
+    val modified = Vector(ruleRow(id = "R-002"), ruleRow(id = "R-003", name = "관리자 권한 부여", priority = "P2"))
+    val removed  = Vector(ruleRow(id = "R-002"))
+
+    RuleHashing.signatureOf(same) shouldBe RuleHashing.signatureOf(base) // 같으면 같은 값(배포하지 않는다)
+    RuleHashing.signatureOf(added) should not be RuleHashing.signatureOf(base)
+    RuleHashing.signatureOf(modified) should not be RuleHashing.signatureOf(base)
+    RuleHashing.signatureOf(removed) should not be RuleHashing.signatureOf(base)
+    RuleHashing.signatureOf(base) should fullyMatch regex "[0-9a-f]{64}" // SHA-256 16진수 64자
+
+    // 조건만 고쳐도 잡는다
+    RuleHashing.signatureOf(Vector(ruleRow(id = "R-002", condition = """{"all": [{"field": "user_type", "op": "equal", "value": "IAMUser"}]}"""))) should
+      not be RuleHashing.signatureOf(Vector(ruleRow(id = "R-002")))
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. DB 불통 · 콜드 스타트
+  // ---------------------------------------------------------------------------
+
+  "규칙 로더" should "DB에 닿지 못하면 직전 규칙셋으로 계속하고 경보를 한 번 낸다" in {
+    val (loader, source, alarms) = newLoader(ruleRow(id = "R-002"))
+
+    loader.refresh() match {
+      case RefreshResult.Loaded(ruleSet, changed) =>
+        ruleSet.size shouldBe 1
+        ruleSet.source shouldBe RuleSet.Source.Database
+        changed shouldBe true
+      case other => fail(s"첫 읽기는 Loaded 여야 한다: $other")
+    }
+
+    source.failure = Some(new SQLException("connection refused: localhost:5432"))
+
+    loader.refresh() match {
+      case RefreshResult.KeptLastKnownGood(ruleSet, error) =>
+        ruleSet.size shouldBe 1                            // 직전 규칙 그대로
+        ruleSet.ruleIds shouldBe Vector("R-002")
+        ruleSet.source shouldBe RuleSet.Source.LastKnownGood
+        error shouldBe a[SQLException]
+      case other => fail(s"불통이면 KeptLastKnownGood 이어야 한다: $other")
+    }
+    // 배치마다 다시 실패해도 경보는 불통 구간마다 한 번이다
+    loader.refresh() shouldBe a[RefreshResult.KeptLastKnownGood]
+    alarms.count("detect_rules_db_unreachable") shouldBe 1
+    loader.stats.unreachableAlarms shouldBe 1
+
+    // 다시 닿으면 그대로 진행한다(경보를 또 내지 않는다)
+    source.failure = None
+    loader.refresh() shouldBe a[RefreshResult.Loaded]
+    alarms.count("detect_rules_db_unreachable") shouldBe 1
+  }
+
+  it should "콜드 스타트면 경보를 내고, 규칙 없이 이벤트를 대조하지 않는다" in {
+    val (loader, source, alarms) = newLoader(ruleRow(id = "R-002"))
+    source.failure = Some(new SQLException("규칙 DB가 아직 떠 있지 않다"))
+
+    loader.refresh() shouldBe a[RefreshResult.ColdStart]
+    loader.current shouldBe None
+    alarms.count("detect_rules_db_unreachable") shouldBe 1
+
+    // 닿을 때까지 재시도 — 한도 안에 닿으면 규칙을 얻는다
+    new Thread(() => {
+      Thread.sleep(150L)
+      source.failure = None
+    }).start()
+    val ruleSet = loader.awaitRules(timeoutMillis = 5000L, intervalMillis = 50L)
+    ruleSet.ruleIds shouldBe Vector("R-002")
+
+    // 한도 안에 닿지 못하면 예외 — 이벤트를 조용히 버리지 않는다
+    val (cold, coldSource, _) = newLoader(ruleRow(id = "R-002"))
+    coldSource.failure = Some(new SQLException("계속 불통"))
+    an[IllegalStateException] should be thrownBy cold.awaitRules(timeoutMillis = 300L, intervalMillis = 50L)
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. 모든 규칙에 대어 보기(멀티 라벨) · source_types · on_missing
+  // ---------------------------------------------------------------------------
+
+  "최소 대조" should "이벤트마다 모든 규칙에 대어 본다 — 처음 맞은 규칙에서 멈추지 않는다" in {
+    // 세 규칙이 한 이벤트에 모두 걸린다(R-002 · R-900 은 같은 조건, R-901 은 다른 필드)
+    val ruleSet = RuleSet.fromRows(
+      Vector(
+        ruleRow(id = "R-002", priority = "P1", groupBy = "cloud_account"),
+        ruleRow(id = "R-900", priority = "P3", groupBy = "src_ip"),
+        ruleRow(
+          id = "R-901",
+          priority = "P2",
+          groupBy = "user",
+          condition = """{"all": [{"field": "event_name", "op": "equal", "value": "ConsoleLogin"}]}"""
+        ),
+        ruleRow(
+          id = "R-902",
+          priority = "P2",
+          condition = """{"all": [{"field": "event_name", "op": "equal", "value": "DeleteTrail"}]}"""
+        )
+      )
+    )
+
+    val json = eventJson(
+      "evt-1",
+      "user_type"     -> "Root",
+      "cloud_account" -> "123456789012",
+      "src_ip"        -> "203.0.113.9",
+      "user"          -> "root",
+      "event_name"    -> "ConsoleLogin"
+    )
+
+    val evaluation = MinimalMatcher.evaluate(ruleSet, json).right.get
+
+    evaluation.matched.map(_.ruleId) shouldBe Vector("R-002", "R-900", "R-901") // 셋 다 걸린다
+    evaluation.notMatched shouldBe Vector("R-902")
+    evaluation.matched.map(_.priority) shouldBe Vector("P1", "P3", "P2")
+    // 그룹 키는 규칙마다 제 필드에서 꺼낸다
+    evaluation.matched.map(m => m.groupName -> m.groupValue) shouldBe Vector(
+      "cloud_account" -> "123456789012",
+      "src_ip"        -> "203.0.113.9",
+      "user"          -> "root"
+    )
+
+    // 탐지 결과는 이벤트당 한 건이고, 걸린 규칙이 모두 배열에 담긴다
+    val alert = parsedAlert(MinimalMatcher.alertJson(evaluation, ruleSet).get)
+    alert.get("matched_rules").size() shouldBe 3
+    alert.get("detection_id").asText() shouldBe RuleHashing.detectionId("evt-1", Vector("R-002", "R-900", "R-901"))
+    alert.get("event_id") shouldBe null // 근거 이벤트의 식별자는 알림에 싣지 않는다
+  }
+
+  it should "source_types 가 다른 규칙은 대조 대상에서 뺀다" in {
+    val ruleSet = RuleSet.fromRows(
+      Vector(
+        ruleRow(id = "R-002", sourceTypes = Vector("cloudtrail")),
+        ruleRow(id = "R-010", sourceTypes = Vector("aws_waf"))
+      )
+    )
+    val evaluation = MinimalMatcher.evaluate(ruleSet, eventJson("evt-2", "user_type" -> "Root")).right.get
+
+    evaluation.matched.map(_.ruleId) shouldBe Vector("R-002")
+    evaluation.filteredOut shouldBe Vector("R-010")
+    evaluation.notMatched shouldBe empty
+  }
+
+  it should "조건 필드가 없으면 on_missing(skip)대로 걸리지 않은 것으로 본다" in {
+    val ruleSet = RuleSet.fromRows(Vector(ruleRow(id = "R-002")))
+    val evaluation = MinimalMatcher.evaluate(ruleSet, eventJson("evt-3")).right.get // user_type 없음
+
+    evaluation.matched shouldBe empty
+    evaluation.skipped shouldBe Vector("R-002")
+    evaluation.failed shouldBe empty
+    MinimalMatcher.alertJson(evaluation, ruleSet) shouldBe None
+  }
+
+  it should "equal 은 값 전체를 견주고, 스칼라가 아닌 값은 평가 오류로 넘긴다" in {
+    val ruleSet = RuleSet.fromRows(Vector(ruleRow(id = "R-002")))
+
+    val exact = MinimalMatcher.evaluate(ruleSet, eventJson("evt-4", "user_type" -> "Root")).right.get
+    exact.matched.map(_.ruleId) shouldBe Vector("R-002")
+
+    val partial = MinimalMatcher.evaluate(ruleSet, eventJson("evt-5", "user_type" -> "RootUser")).right.get
+    partial.matched shouldBe empty // 부분 문자열로 걸리지 않는다
+
+    val listValue = MinimalMatcher.evaluate(ruleSet, jsonWithArray("evt-6", "user_type", Vector("Root"))).right.get
+    listValue.failed.map(_.ruleId) shouldBe Vector("R-002") // 타입이 맞지 않는다 → T-004가 RULE_ERROR
+  }
+
+  private def jsonWithArray(eventId: String, field: String, values: Vector[String]): String = {
+    val node = mapper.createObjectNode()
+    node.put("event_id", eventId)
+    node.put("@timestamp", "2026-12-14T08:05:00Z")
+    node.put("source_type", "cloudtrail")
+    node.put("event_count", 1)
+    node.put("ingested_at", "2026-12-14T08:05:02Z")
+    node.put("host", "acct-123456789012")
+    node.put("message", "이벤트 한 줄")
+    node.put("raw", "{}")
+    val array = node.putArray(field)
+    values.foreach(array.add)
+    mapper.writeValueAsString(node)
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. [수용 기준] 규칙 행을 더해도 코드를 고치지 않는다 — 로컬 Spark
+  // ---------------------------------------------------------------------------
+
+  "G06a-T-001 [수용 기준]" should "test_detect_new_rule_row_needs_no_code_change — 규칙 표에 행 하나를 더하면 다음 배치에 새 알림이 나온다" in {
+    val (loader, source, _) = newLoader(ruleRow(id = "R-002"))
+    val broadcaster         = new RuleBroadcaster(spark)
+    try {
+
+    val rootLogin = eventJson(
+      "evt-100",
+      "user_type"     -> "Root",
+      "cloud_account" -> "123456789012",
+      "user"          -> "root",
+      "event_name"    -> "ConsoleLogin"
+    )
+    val iamDelete = eventJson(
+      "evt-101",
+      "user_type"  -> "IAMUser",
+      "user"       -> "dev-kim",
+      "event_name" -> "DeleteTrail",
+      "src_ip"     -> "203.0.113.9"
+    )
+    val events = Seq(rootLogin, iamDelete)
+
+    // (1) 지금 규칙으로 한 배치 — R-002 하나만 울린다
+    val (firstAlerts, firstOutcome) = runBatch(loader, broadcaster, events)
+    firstOutcome.rulesChanged shouldBe true
+    firstOutcome.redeployed shouldBe true
+    firstAlerts.size shouldBe 1
+    parsedAlert(firstAlerts.head._2).get("rule_id").asText() shouldBe "R-002"
+    parsedAlert(firstAlerts.head._2).get("priority").asText() shouldBe "P1"
+    parsedAlert(firstAlerts.head._2).get("group").get("value").asText() shouldBe "123456789012"
+    firstAlerts.head._1 shouldBe "R-002|123456789012" // 메시지 키 = 대표 규칙 번호 + 그룹 키 값
+
+    // (2) 팀원이 테이블에 규칙 한 행을 더한다 — 코드는 한 줄도 고치지 않는다
+    source.rows = source.rows :+ ruleRow(
+      id = "R-905",
+      name = "CloudTrail 흔적 삭제",
+      condition = """{"all": [{"field": "event_name", "op": "equal", "value": "DeleteTrail"}]}""",
+      priority = "P2",
+      groupBy = "src_ip"
+    )
+
+    // (3) 다음 배치 — 새 규칙의 알림이 하나 더 나오고, 위험 등급은 그 행의 값이다
+    val (secondAlerts, secondOutcome) = runBatch(loader, broadcaster, events)
+    secondOutcome.rulesChanged shouldBe true
+    secondOutcome.redeployed shouldBe true // 서명이 바뀌어 다시 배포했다
+    secondAlerts.size shouldBe 2
+
+    val byRule = secondAlerts.map { case (key, json) => parsedAlert(json).get("rule_id").asText() -> parsedAlert(json) }.toMap
+    byRule.keySet shouldBe Set("R-002", "R-905")
+    byRule("R-905").get("priority").asText() shouldBe "P2"                                  // 그 행의 위험 등급
+    byRule("R-905").get("group").get("name").asText() shouldBe "src_ip"
+    byRule("R-905").get("group").get("value").asText() shouldBe "203.0.113.9"
+    byRule("R-905").get("engine").asText() shouldBe "simple"
+    byRule("R-905").get("source_type").asText() shouldBe "cloudtrail"
+    byRule("R-905").get("occurred_at").asText() shouldBe "2026-12-14T08:05:00Z"
+    byRule("R-905").get("matched_rules").size() shouldBe 1
+
+    // (4) 매 배치마다 규칙을 다시 읽었고, 서명이 바뀐 두 번만 다시 배포했다
+    source.reads shouldBe 2
+    loader.stats.reloads shouldBe 2
+    loader.stats.signatureChanges shouldBe 2
+    broadcaster.deployments shouldBe 2
+    } finally broadcaster.release()
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. 매 배치 재읽기 · 바뀔 때만 재배포
+  // ---------------------------------------------------------------------------
+
+  it should "매 배치마다 규칙을 다시 읽고, 서명이 바뀔 때만 다시 배포한다" in {
+    val (loader, source, _) = newLoader(ruleRow(id = "R-002"))
+    val broadcaster         = new RuleBroadcaster(spark)
+    try {
+      val events = Seq(eventJson("evt-200", "user_type" -> "Root", "cloud_account" -> "123456789012"))
+
+      runBatch(loader, broadcaster, events)
+      source.reads shouldBe 1
+      loader.stats.signatureChanges shouldBe 1
+      broadcaster.deployments shouldBe 1
+
+      // 바뀐 것이 없어도 다시 읽는다(상시 · 매 배치 재읽기). 다만 다시 배포하지는 않는다
+      val (unchanged, outcome) = runBatch(loader, broadcaster, events)
+      source.reads shouldBe 2
+      outcome.rulesChanged shouldBe false
+      outcome.redeployed shouldBe false
+      loader.stats.signatureChanges shouldBe 1
+      broadcaster.deployments shouldBe 1
+      unchanged.size shouldBe 1
+
+      // 테이블의 UPDATE 한 번도 다음 배치에 반영된다
+      source.rows = Vector(ruleRow(id = "R-002", priority = "P3"))
+      val (afterUpdate, updateOutcome) = runBatch(loader, broadcaster, events)
+      updateOutcome.rulesChanged shouldBe true
+      updateOutcome.redeployed shouldBe true
+      parsedAlert(afterUpdate.head._2).get("priority").asText() shouldBe "P3"
+
+      // 규칙을 지우면 다음 배치부터 울리지 않는다
+      source.rows = Vector.empty
+      val (afterDelete, deleteOutcome) = runBatch(loader, broadcaster, events)
+      deleteOutcome.ruleSet.isEmpty shouldBe true
+      afterDelete shouldBe empty
+    } finally broadcaster.release()
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 가짜 JDBC — 진짜 PostgreSQL 없이 `JdbcRuleRowSource`의 경로를 그대로 태운다
+// -----------------------------------------------------------------------------
+
+private object FakeJdbc {
+
+  /** 다음 `DriverManager.getConnection("jdbc:fake:…")`이 돌려줄 커넥션. */
+  val next: AtomicReference[() => Connection] =
+    new AtomicReference[() => Connection](() => throw new SQLException("가짜 커넥션이 준비되지 않았다"))
+
+  private val driver: Driver = new Driver {
+    override def connect(url: String, info: Properties): Connection =
+      if (acceptsURL(url)) next.get()() else null
+    override def acceptsURL(url: String): Boolean = url != null && url.startsWith("jdbc:fake:")
+    override def getPropertyInfo(url: String, info: Properties): Array[DriverPropertyInfo] = Array.empty
+    override def getMajorVersion: Int = 1
+    override def getMinorVersion: Int = 0
+    override def jdbcCompliant(): Boolean = false
+    override def getParentLogger: java.util.logging.Logger = java.util.logging.Logger.getGlobal
+  }
+
+  def install(): Unit   = DriverManager.registerDriver(driver)
+  def uninstall(): Unit = DriverManager.deregisterDriver(driver)
+}
+
+/** 행 하나를 `Map(열 이름 → 값)`으로 받는 가짜 `Connection` · `Statement` · `ResultSet`. */
+private final class FakeJdbc(initial: Vector[Map[String, Any]]) {
+
+  @volatile var rows: Vector[Map[String, Any]] = initial
+  @volatile var readOnly: Option[Boolean]      = None
+  @volatile var autoCommit: Option[Boolean]    = None
+  @volatile var rolledBack: Boolean            = false
+  @volatile var closed: Boolean                = false
+  val executedSql: mutable.ArrayBuffer[String] = mutable.ArrayBuffer.empty
+
+  private val loader = classOf[FakeJdbc].getClassLoader
+
+  def connection: Connection =
+    Proxy
+      .newProxyInstance(loader, Array[Class[_]](classOf[Connection]), new InvocationHandler {
+        override def invoke(proxy: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
+          method.getName match {
+            case "setReadOnly"   => readOnly = Some(args(0).asInstanceOf[Boolean]); null
+            case "isReadOnly"    => Boolean.box(readOnly.contains(true))
+            case "setAutoCommit" => autoCommit = Some(args(0).asInstanceOf[Boolean]); null
+            case "getAutoCommit" => Boolean.box(autoCommit.getOrElse(true))
+            case "prepareStatement" =>
+              executedSql += args(0).asInstanceOf[String]
+              statement
+            case "createStatement" => statement
+            case "rollback"        => rolledBack = true; null
+            case "commit"          => null
+            case "close"           => closed = true; null
+            case "isClosed"        => Boolean.box(closed)
+            case _                 => defaultValue(method)
+          }
+      })
+      .asInstanceOf[Connection]
+
+  private def statement: java.sql.PreparedStatement =
+    Proxy
+      .newProxyInstance(loader, Array[Class[_]](classOf[java.sql.PreparedStatement]), new InvocationHandler {
+        override def invoke(proxy: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
+          method.getName match {
+            case "executeQuery" =>
+              if (args != null && args.length == 1 && args(0).isInstanceOf[String])
+                executedSql += args(0).asInstanceOf[String]
+              resultSet
+            case "isClosed" => Boolean.box(false)
+            case _          => defaultValue(method)
+          }
+      })
+      .asInstanceOf[java.sql.PreparedStatement]
+
+  private def resultSet: java.sql.ResultSet = {
+    var cursor = -1
+    Proxy
+      .newProxyInstance(loader, Array[Class[_]](classOf[java.sql.ResultSet]), new InvocationHandler {
+        override def invoke(proxy: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
+          method.getName match {
+            case "next" =>
+              cursor += 1
+              Boolean.box(cursor < rows.size)
+            case "getString" =>
+              value(cursor, args) match {
+                case null => null
+                case v    => v.toString
+              }
+            case "getTimestamp" =>
+              value(cursor, args) match {
+                case null                     => null
+                case t: Timestamp             => t
+                case i: Instant               => Timestamp.from(i)
+                case s: String                => Timestamp.valueOf(s)
+                case other                    => throw new SQLException(s"timestamp가 아니다: $other")
+              }
+            case "getArray" =>
+              value(cursor, args) match {
+                case null      => null
+                case values: Seq[_] => sqlArray(values.map(_.toString).toArray)
+                case other     => throw new SQLException(s"배열이 아니다: $other")
+              }
+            case "wasNull" => Boolean.box(false)
+            case "isClosed" => Boolean.box(false)
+            case _         => defaultValue(method)
+          }
+      })
+      .asInstanceOf[java.sql.ResultSet]
+  }
+
+  private def sqlArray(values: Array[String]): java.sql.Array =
+    Proxy
+      .newProxyInstance(loader, Array[Class[_]](classOf[java.sql.Array]), new InvocationHandler {
+        override def invoke(proxy: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
+          method.getName match {
+            case "getArray"       => values.asInstanceOf[Array[AnyRef]]
+            case "getBaseTypeName" => "text"
+            case "getBaseType"     => Int.box(java.sql.Types.ARRAY)
+            case _                 => defaultValue(method)
+          }
+      })
+      .asInstanceOf[java.sql.Array]
+
+  private def value(cursor: Int, args: Array[AnyRef]): Any = {
+    if (cursor < 0 || cursor >= rows.size) throw new SQLException("결과셋 커서가 범위를 벗어났다")
+    args(0) match {
+      case label: String => rows(cursor).getOrElse(label, null)
+      case other         => throw new SQLException(s"열 번호로 읽지 않는다(이름으로 읽는다): $other")
+    }
+  }
+
+  private def defaultValue(method: Method): AnyRef =
+    if (!method.getReturnType.isPrimitive) null
+    else
+      method.getReturnType match {
+        case java.lang.Integer.TYPE => Int.box(0)
+        case java.lang.Long.TYPE    => Long.box(0L)
+        case java.lang.Boolean.TYPE => Boolean.box(false)
+        case java.lang.Double.TYPE  => Double.box(0.0d)
+        case java.lang.Float.TYPE   => Float.box(0.0f)
+        case java.lang.Short.TYPE   => Short.box(0)
+        case java.lang.Byte.TYPE    => Byte.box(0)
+        case java.lang.Character.TYPE => Char.box(' ')
+        case _                      => null
+      }
+}
