@@ -1,14 +1,15 @@
-package spark.detectmodel.detect.job
+package detect.job
+import detect.alarm.AlarmSink
+import detect.config.DetectConfig
+import detect.loader.{JdbcRuleRowSource, RefreshResult, RuleLoader}
+import detect.matcher.MinimalMatcher
+import detect.model.RuleSet
+import detect.runtime.{KafkaIO, RuleBroadcaster, SparkSessions}
 
 import org.apache.spark.sql.{DataFrame, SparkSession}
 import org.apache.spark.sql.functions.{col, concat_ws, get_json_object, udf}
 import org.apache.spark.sql.streaming.Trigger
 
-import spark.detectmodel.detect.MinimalMatcher
-import spark.detectmodel.detect.alarm.AlarmSink
-import spark.detectmodel.detect.loader.{JdbcRuleRowSource, RefreshResult, RuleLoader}
-import spark.detectmodel.detect.model.RuleSet
-import spark.detectmodel.detect.runtime.{KafkaIO, RuleBroadcaster, SparkSessions}
 
 /**
  * 규칙은 일정 시간마다가 아니라 **매 마이크로배치마다** 다시 로드한다.

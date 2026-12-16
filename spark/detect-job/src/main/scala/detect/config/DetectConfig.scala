@@ -1,8 +1,7 @@
-package spark.detectmodel.detect.job
+package detect.config
 
 import java.util.Locale
 
-import spark.detectmodel.detect.loader.DbSettings
 
 
 /**
@@ -47,6 +46,10 @@ object DetectConfig {
   def fromEnv(env: Map[String, String] = sys.env): DetectConfig = {
     def get(key: String, default: String): String = env.get(key).map(_.trim).filter(_.nonEmpty).getOrElse(default)
 
+    def required(key: String): String =
+      env.get(key).map(_.trim).filter(_.nonEmpty).getOrElse(
+        throw new IllegalArgumentException(s"환경 변수 $key 가 없다 — .env.secrets 를 확인할 것"))
+
     DetectConfig(
       master = get("DETECT_SPARK_MASTER", "local[*]"),
       kafkaBootstrap = get("DETECT_KAFKA_BOOTSTRAP", "localhost:9092"),
@@ -55,10 +58,10 @@ object DetectConfig {
       db = DbSettings(
         url = get("DETECT_DB_URL", "jdbc:postgresql://localhost:5432/zerolog"),
         user = get("DETECT_DB_USER", "detect_job"),
-        password = get("DETECT_DB_PASSWORD", "zerolog"),
+        password = required("DETECT_DB_PASSWORD"), 
         connectTimeoutSeconds = get("DETECT_DB_TIMEOUT_SECONDS", "5").toInt
       ),
-      checkpointDir = get("DETECT_CHECKPOINT", "./checkpoint/detect"),
+      checkpointDir = get("DETECT_CHECKPOINT", s"${sys.props("user.home")}/.detect-job/checkpoint"), 
       triggerInterval = get("DETECT_TRIGGER", "5 seconds"),
       startingOffsets = get("DETECT_STARTING_OFFSETS", "earliest"),
       ruleWaitMillis = get("DETECT_RULE_WAIT_SECONDS", "60").toLong * 1000L,

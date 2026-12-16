@@ -1,12 +1,13 @@
-package spark.detectmodel.detect.loader
+package detect.loader
+import detect.alarm.AlarmSink
+import detect.model.RuleSet
+import detect.rule.RuleSetBuilder
 
 import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicLong
 
 import scala.util.control.NonFatal
 
-import spark.detectmodel.detect.alarm.AlarmSink
-import spark.detectmodel.detect.model.RuleSet
 
 /**
  * `RuleLoader.refresh()`의 결과 — 매 마이크로배치마다 부른다.
@@ -65,7 +66,7 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
     reloadCount.incrementAndGet()
     try {
       val rows   = rowSource.readRows()                                        // DB(또는 테스트용 메모리)에서 행 전체를 읽는다
-      val fresh  = RuleSet.fromRows(rows, RuleSet.Source.Database)             // 검증해 규칙셋으로 만든다
+      val fresh  = RuleSetBuilder.fromRows(rows, RuleSet.Source.Database)             // 검증해 규칙셋으로 만든다
       val changed = !lastSignature.contains(fresh.signature)                   // 처음 읽었거나 서명이 다르면 "바뀌었다"
 
       // 불통이었다가 다시 닿은 경우 — 복구 사실을 로그에 한 번 남긴다(경보만 있고 복구 기록이 없으면 오해한다)

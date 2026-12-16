@@ -1,6 +1,6 @@
-package spark.detectmodel.detect.loader
+package detect.loader
+import detect.model.RawRuleRow
 
-import spark.detectmodel.detect.model.RawRuleRow
 
 /**
  * 규칙 행을 읽는 "창구" — 실제로는 PostgreSQL의 `detect_rules` 테이블을 읽는다.

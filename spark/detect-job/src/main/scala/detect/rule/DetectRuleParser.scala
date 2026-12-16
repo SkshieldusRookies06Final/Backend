@@ -1,9 +1,10 @@
-package spark.detectmodel.detect.rule
+package detect.rule
+import detect.model.{DetectRule, RawRuleRow}
 
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 
-import spark.detectmodel.detect.model.{DetectRule, RawRuleRow}
-import spark.detectmodel.detect.model.DetectRule._
+import detect.model.DetectRule._
+
 
 
 private[detect] object DetectRuleParser {

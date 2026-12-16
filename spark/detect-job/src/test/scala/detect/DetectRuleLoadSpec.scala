@@ -1,4 +1,12 @@
-package spark.detectmodel.detect
+package detect
+import detect.alarm.AlarmSink
+import detect.config.DbSettings
+import detect.job.{BatchOutcome, DetectJob}
+import detect.loader.{JdbcRuleRowSource, RefreshResult, RuleLoader, RuleRowSource}
+import detect.matcher.MinimalMatcher
+import detect.model.{DetectRule, RawRuleRow, RuleSet}
+import detect.rule.{DetectRuleParser, RuleHashing, RuleSetBuilder}
+import detect.runtime.RuleBroadcaster
 
 import java.lang.reflect.{InvocationHandler, Method, Proxy}
 import java.sql.{Connection, Driver, DriverManager, DriverPropertyInfo, SQLException, Timestamp}
@@ -14,12 +22,6 @@ import org.scalatest.BeforeAndAfterAll
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
-import spark.detectmodel.detect.alarm.AlarmSink
-import spark.detectmodel.detect.job.{BatchOutcome, DetectJob}
-import spark.detectmodel.detect.loader.{DbSettings, JdbcRuleRowSource, RefreshResult, RuleLoader, RuleRowSource}
-import spark.detectmodel.detect.model.{DetectRule, RawRuleRow, RuleSet}
-import spark.detectmodel.detect.rule.{DetectRuleParser, RuleHashing}
-import spark.detectmodel.detect.runtime.RuleBroadcaster
 
 /**
  * G06a-T-001 단위 테스트 — 규칙 테이블 로딩과 최소 대조.
@@ -232,7 +234,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
   // ---------------------------------------------------------------------------
 
   it should "id 형식이 아닌 행은 그 규칙만 뺀다" in {
-    val ruleSet = RuleSet.fromRows(
+    val ruleSet = RuleSetBuilder.fromRows(
       Vector(
         ruleRow(id = "R-002"),
         ruleRow(id = "X-99", name = "형식 틀린 번호"),
@@ -260,7 +262,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
       ruleRow(id = "R-107", condition = """{"all": [{"field": "a", "op": "equal", "value": "1"}, {"field": "b", "op": "equal", "value": "2"}]}"""),
       ruleRow(id = "R-108", condition = """{"match": [{"field": "a", "op": "equal", "value": "1"}]}""")
     )
-    val ruleSet = RuleSet.fromRows(ruleRow(id = "R-002") +: broken)
+    val ruleSet = RuleSetBuilder.fromRows(ruleRow(id = "R-002") +: broken)
 
     ruleSet.rules.map(_.id) shouldBe Vector("R-002")
     ruleSet.rejected.map(_.id).toSet shouldBe broken.map(_.id).toSet
@@ -273,7 +275,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
   }
 
   it should "허용 값이 아닌 engine · priority · on_missing · source_types 도 그 규칙만 뺀다" in {
-    val ruleSet = RuleSet.fromRows(
+    val ruleSet = RuleSetBuilder.fromRows(
       Vector(
         ruleRow(id = "R-002"),
         ruleRow(id = "R-201", engine = "window"),
@@ -373,7 +375,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
 
   "최소 대조" should "이벤트마다 모든 규칙에 대어 본다 — 처음 맞은 규칙에서 멈추지 않는다" in {
     // 세 규칙이 한 이벤트에 모두 걸린다(R-002 · R-900 은 같은 조건, R-901 은 다른 필드)
-    val ruleSet = RuleSet.fromRows(
+    val ruleSet = RuleSetBuilder.fromRows(
       Vector(
         ruleRow(id = "R-002", priority = "P1", groupBy = "cloud_account"),
         ruleRow(id = "R-900", priority = "P3", groupBy = "src_ip"),
@@ -420,7 +422,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
   }
 
   it should "source_types 가 다른 규칙은 대조 대상에서 뺀다" in {
-    val ruleSet = RuleSet.fromRows(
+    val ruleSet = RuleSetBuilder.fromRows(
       Vector(
         ruleRow(id = "R-002", sourceTypes = Vector("cloudtrail")),
         ruleRow(id = "R-010", sourceTypes = Vector("aws_waf"))
@@ -434,7 +436,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
   }
 
   it should "조건 필드가 없으면 on_missing(skip)대로 걸리지 않은 것으로 본다" in {
-    val ruleSet = RuleSet.fromRows(Vector(ruleRow(id = "R-002")))
+    val ruleSet = RuleSetBuilder.fromRows(Vector(ruleRow(id = "R-002")))
     val evaluation = MinimalMatcher.evaluate(ruleSet, eventJson("evt-3")).right.get // user_type 없음
 
     evaluation.matched shouldBe empty
@@ -444,7 +446,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
   }
 
   it should "equal 은 값 전체를 견주고, 스칼라가 아닌 값은 평가 오류로 넘긴다" in {
-    val ruleSet = RuleSet.fromRows(Vector(ruleRow(id = "R-002")))
+    val ruleSet = RuleSetBuilder.fromRows(Vector(ruleRow(id = "R-002")))
 
     val exact = MinimalMatcher.evaluate(ruleSet, eventJson("evt-4", "user_type" -> "Root")).right.get
     exact.matched.map(_.ruleId) shouldBe Vector("R-002")

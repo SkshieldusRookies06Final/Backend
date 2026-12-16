@@ -1,4 +1,4 @@
-package spark.detectmodel.detect.loader
+package detect.config
 
 /**
  * 규칙 DB(PostgreSQL)에 붙는 데 필요한 접속 정보 묶음.

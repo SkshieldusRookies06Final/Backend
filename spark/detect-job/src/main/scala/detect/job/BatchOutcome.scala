@@ -1,6 +1,6 @@
-package spark.detectmodel.detect.job
+package detect.job
+import detect.model.RuleSet
 
-import spark.detectmodel.detect.model.RuleSet
 
 /** 마이크로배치 하나를 처리하고 남긴 "결과표".
  *

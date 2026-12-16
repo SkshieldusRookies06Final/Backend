@@ -1,11 +1,11 @@
-package spark.detectmodel.detect.runtime
+package detect.runtime
+import detect.model.RuleSet
 
 import org.apache.spark.broadcast.Broadcast
 import org.apache.spark.sql.SparkSession
 
 import scala.util.control.NonFatal
 
-import spark.detectmodel.detect.model.RuleSet
 
 /**
  * 규칙셋을 executor로 내보내는 곳 — **서명이 바뀌었을 때만** 새로 브로드캐스트한다.

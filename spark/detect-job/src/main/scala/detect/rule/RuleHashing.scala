@@ -1,11 +1,11 @@
-package spark.detectmodel.detect.rule
+package detect.rule
+import detect.model.RawRuleRow
 
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
-import spark.detectmodel.detect.model.RawRuleRow
 
 /**
  * 규칙셋 서명(해시)과 탐지 식별자 해시를 만드는 곳.

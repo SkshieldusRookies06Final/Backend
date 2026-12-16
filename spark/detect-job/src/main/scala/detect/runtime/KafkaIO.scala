@@ -1,8 +1,8 @@
-package spark.detectmodel.detect.runtime
+package detect.runtime
+import detect.config.DetectConfig
 
 import org.apache.spark.sql.{DataFrame, SparkSession}
 
-import spark.detectmodel.detect.job.DetectConfig
 
 /**
  * Kafka와 주고받는 입출력을 한 곳에 모아 둔 곳.

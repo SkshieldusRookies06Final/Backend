@@ -1,12 +1,12 @@
-package spark.detectmodel.detect
+package detect.matcher
+import detect.model.{DetectRule, RuleSet}
+import detect.rule.RuleHashing
 
 import java.time.Instant
 import java.util.Locale
 
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 
-import spark.detectmodel.detect.model.{DetectRule, RuleSet}
-import spark.detectmodel.detect.rule.RuleHashing
 
 /**
  * 최소 대조기 — T-001의 경계 안에서만 대조한다.

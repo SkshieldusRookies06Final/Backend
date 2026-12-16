@@ -1,4 +1,4 @@
-package spark.detectmodel.detect.alarm
+package detect.alarm
 import scala.collection.mutable
 
 import org.slf4j.LoggerFactory
@@ -10,7 +10,7 @@ trait AlarmSink {
 }
 
 object AlarmSink {
-  private[detect] val logger = LoggerFactory.getLogger("spark.detectmodel.detect.alarm")
+  private[detect] val logger = LoggerFactory.getLogger("detect.alarm")
 
   /** 실제 실행용: 경보를 WARN 레벨 로그로 출력한다.
    */

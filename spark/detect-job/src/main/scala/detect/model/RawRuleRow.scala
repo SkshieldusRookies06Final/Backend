@@ -1,4 +1,4 @@
-package spark.detectmodel.detect.model
+package detect.model
 
 import java.time.Instant
 

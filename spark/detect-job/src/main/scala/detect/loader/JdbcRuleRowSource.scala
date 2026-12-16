@@ -1,11 +1,12 @@
-package spark.detectmodel.detect.loader
+package detect.loader
+import detect.config.DbSettings
+import detect.model.RawRuleRow
 
 import java.sql.{Connection, DriverManager, ResultSet}
 import java.util.Properties
 
 import scala.util.control.NonFatal
 
-import spark.detectmodel.detect.model.RawRuleRow
 
 /**
  * JDBC로 `detect_rules`를 읽는 실제 구현. `RuleRowSource.SelectSql` 하나만 실행한다.
