@@ -1,11 +1,19 @@
 import logging
+import time
+import threading
+import sys
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from collector_agent.checkpoint import send_and_save
-from collector_agent.log_groups import read_batches
+from collector_agent.checkpoint import load_checkpoint, send_and_save
+from collector_agent.log_groups import create_logs_client, read_batches
+from collector_agent.config import load_config, check_local_endpoint
+from collector_agent.sender import create_producer
+from collector_agent.log_config import setup_logging
 
 logger = logging.getLogger(__name__)
+
+POLL_SECONDS = 5    # 로그 그룹을 조회하는 주기(collect_poll_seconds)
 
 # 로그 그룹 하나에서 새 로그를 읽어 Kafka로 보내고, 그 소스의 체크포인트를 갱신하는 함수
 def poll_once(logs_client, producer, source, checkpoint, checkpoint_path):
@@ -24,4 +32,39 @@ def poll_once(logs_client, producer, source, checkpoint, checkpoint_path):
                 "error" : str(e),   # error 객체 자체로는 JSON으로 변경 불가하므로 str 형식 이용
             }})
 
-        
+# 로그 소스 하나를 POLL_SECONDS마다 계속 조회하는 함수, 소스마다 스레드 하나가 수행
+def run_source(logs_client, producer, source, checkpoint, checkpoint_path):
+    while True:
+        poll_once(logs_client, producer, source, checkpoint, checkpoint_path)   # 새 로그를 읽어 Kafka로 전송
+        time.sleep(POLL_SECONDS)    # 다음 조회까지 대기
+
+def main(config_path):
+    setup_logging() # 초기 logging 설정
+    config = load_config(config_path)   # 설정 파일 읽기
+    check_local_endpoint(config)    # 로컬인데 AWS 주소가 LocalStack이 아니면 여기서 멈춤
+
+    kafka = config["kafka"]
+    checkpoint = load_checkpoint(config["checkpoint_path"]) # 체크포인트 읽기
+
+    threads = []
+    # 로그 소스마다 producer 따로 제작
+    for source in config["sources"]:
+        producer = create_producer(kafka["bootstrap_servers"], kafka["batch_max_bytes"], kafka.get("ca_path"))
+        logs_client = create_logs_client(config["aws"]) # AWS 클라이언트 생성
+
+        t = threading.Thread(
+            target=run_source,  # 이 스레드가 수행할 함수
+            args=(logs_client, producer, source, checkpoint, config["checkpoint_path"]),
+            name=source["name"],    # 스레드 이름을 소스 이름으로 설정
+            daemon=True,    # main이 끝나면 스레드도 같이 끝남
+        )
+        t.start()
+        threads.append(t)
+
+    # 스레드가 하나라도 죽으면 반복을 끝냄
+    while all(t.is_alive() for t in threads):
+        time.sleep(1)
+    sys.exit(1) # 비정상 종료로 끝내 systemd가 다시 띄우도록 함
+
+if __name__ == "__main__":
+    main(sys.argv[1])

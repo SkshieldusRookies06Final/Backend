@@ -1,8 +1,11 @@
 import json
 import os
+import threading
 from collector_agent.sender import send_until_acked
 
 LOOKBACK_SECONDS = 900
+
+save_lock = threading.Lock()
 
 # 체크포인트 파일을 읽어 로그 소스 별 기록을 돌려주는 함수
 def load_checkpoint(path):
@@ -53,6 +56,9 @@ def send_and_save(producer, topic, source, events, checkpoint, path):
     # 메시지 값은 원본 로그 그대로 반영
     messages = [event["message"].encode("utf-8") for event in events]
 
-    send_until_acked(producer, topic, messages) # 로그 묶음 전송
-    update_source(checkpoint, source, events)   # 체크포인트 갱신
-    save_checkpoint(path, checkpoint)   # 체크포인트를 파일에 저장
+    send_until_acked(producer, topic, messages) # 로그 묶음 전송, 오래 걸릴 수 있으므로 잠금 밖에서 수행
+
+    # 소스 스레드들이 같은 체크포인트 파일에 동시에 쓰면 파일이 섞이므로 한 스레드씩 저장하기 위해 lock 사용
+    with save_lock:
+        update_source(checkpoint, source, events)   # 체크포인트 갱신
+        save_checkpoint(path, checkpoint)   # 체크포인트를 파일에 저장
