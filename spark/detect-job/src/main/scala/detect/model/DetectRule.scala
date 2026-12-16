@@ -33,7 +33,7 @@ object DetectRule {
   final case class ConditionLine(field: String, op: String, value: String) extends Serializable
 
   final case class Condition(lines: Vector[ConditionLine]) extends Serializable {
-    def single: ConditionLine = lines.head   // T-001은 한 줄짜리만 통과하므로 첫 줄이 곧 조건 전체
+    def single: ConditionLine = lines.head
   }
 
   final case class RejectedRule(id: String, reasons: Vector[String]) extends Serializable

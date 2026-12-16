@@ -3,7 +3,6 @@ package detect.config
 import java.util.Locale
 
 
-
 /**
  * 탐지 모델의 실행 설정값을 담아두는 데이터 클래스
  * 자바의 DTO처럼 값만 담는 불변클래스로써 작동
@@ -30,7 +29,7 @@ final case class DetectConfig(
        |  체크포인트         : $checkpointDir
        |  트리거            : $triggerInterval (startOffsets=$startingOffsets)
        |  규칙대기한도       : ${ruleWaitMillis}ms
-       |  배치당 최대 읽기   : ${maxOffsetsPerTrigger}건 (failOnDataLoss=$failOnDataLoss)
+       |  배치당 최대 읽기    : ${maxOffsetsPerTrigger}건 (failOnDataLoss=$failOnDataLoss)
        |  """.stripMargin
 
   /** 로그 · 예외 문구에 이 설정이 통째로 실려도 비밀번호가 남지 않게 한다.

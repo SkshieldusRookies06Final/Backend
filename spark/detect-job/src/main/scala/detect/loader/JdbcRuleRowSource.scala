@@ -8,13 +8,6 @@ import java.util.Properties
 import scala.util.control.NonFatal
 
 
-/**
- * JDBC로 `detect_rules`를 읽는 실제 구현. `RuleRowSource.SelectSql` 하나만 실행한다.
- *
- * 커넥션은 드라이버에서 한 번 열고 한 번 닫는다(행 · 파티션마다 열지 않는다 — G-06a 제약).
- * 이 객체는 executor로 가지 않는다: 행은 드라이버가 읽어 `RuleSet`으로 브로드캐스트된다.
- * 그래서 여기서는 "빨리 · 안전하게 한 번 읽고 확실히 닫는 일"에만 집중한다.
- */
 final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {   // settings: 어느 DB에 붙을지 — 주소 · 계정 · 타임아웃을 담은 값
 
   override def describe: String = settings.describe
