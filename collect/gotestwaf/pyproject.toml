@@ -1,0 +1,10 @@
+# GoTestWAF 0.5.11 실행 제어 스크립트. Python 버전과 의존성은 담당이 정한다.
+[project]
+name = "gotestwaf"
+version = "0.0.0"
+description = "GoTestWAF 웹 공격 시험 실행 제어 및 검증데이터 기록"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
