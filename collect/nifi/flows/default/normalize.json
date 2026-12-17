@@ -19,6 +19,36 @@
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
+        "id" : "b4abf90d-3946-3949-b863-00a7105047a6",
+        "name" : "Funnel",
+        "type" : "FUNNEL"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "01ff374b-9d34-3d39-a007-c7bcdebb6a17",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure", "unmatched" ],
+      "source" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "5ef304b5-604e-3d0c-8999-64c431685983",
+        "name" : "EvaluateJsonPath",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 11
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
         "id" : "48e452eb-4894-3239-ba24-f40504aed569",
         "name" : "JoltTransformJSON",
         "type" : "PROCESSOR"
@@ -79,13 +109,13 @@
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
-        "id" : "87954a6b-63dd-3985-ba1a-fdb50292e7c7",
-        "name" : "PublishKafka",
+        "id" : "5ef304b5-604e-3d0c-8999-64c431685983",
+        "name" : "EvaluateJsonPath",
         "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
       "groupIdentifier" : "flow-contents-group",
-      "identifier" : "2e61be4f-b802-3859-be98-66ed33d32e68",
+      "identifier" : "353524f9-8a25-301e-af54-cf13eed2d7e8",
       "labelIndex" : 0,
       "loadBalanceCompression" : "DO_NOT_COMPRESS",
       "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
@@ -100,46 +130,16 @@
         "name" : "JoltTransformJSON",
         "type" : "PROCESSOR"
       },
-      "zIndex" : 7
-    }, {
-      "backPressureDataSizeThreshold" : "1 GB",
-      "backPressureObjectThreshold" : 10000,
-      "bends" : [ ],
-      "componentType" : "CONNECTION",
-      "destination" : {
-        "comments" : "",
-        "groupId" : "flow-contents-group",
-        "id" : "e98ffe44-3453-30c5-990e-3993f9ba09e9",
-        "name" : "Funnel",
-        "type" : "FUNNEL"
-      },
-      "flowFileExpiration" : "0 sec",
-      "groupIdentifier" : "flow-contents-group",
-      "identifier" : "37cd8ac8-bdf9-3be2-9a2f-1811c84c0c08",
-      "labelIndex" : 0,
-      "loadBalanceCompression" : "DO_NOT_COMPRESS",
-      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
-      "name" : "",
-      "partitioningAttribute" : "",
-      "prioritizers" : [ ],
-      "selectedRelationships" : [ "failure" ],
-      "source" : {
-        "comments" : "",
-        "groupId" : "flow-contents-group",
-        "id" : "48e452eb-4894-3239-ba24-f40504aed569",
-        "name" : "JoltTransformJSON",
-        "type" : "PROCESSOR"
-      },
-      "zIndex" : 8
+      "zIndex" : 9
     }, {
       "backPressureDataSizeThreshold" : "1 GB",
       "backPressureObjectThreshold" : 10000,
       "bends" : [ {
-        "x" : 1010.0,
-        "y" : 641.9999694824219
+        "x" : 992.0,
+        "y" : 512.0
       }, {
-        "x" : 1010.0,
-        "y" : 691.9999694824219
+        "x" : 992.0,
+        "y" : 560.0
       } ],
       "componentType" : "CONNECTION",
       "destination" : {
@@ -197,6 +197,66 @@
         "type" : "PROCESSOR"
       },
       "zIndex" : 3
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "9f80def1-3081-385a-8b50-07844162595b",
+        "name" : "Funnel",
+        "type" : "FUNNEL"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "820c6c3d-f50b-30aa-b992-7b5421367fb8",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "48e452eb-4894-3239-ba24-f40504aed569",
+        "name" : "JoltTransformJSON",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 8
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "87954a6b-63dd-3985-ba1a-fdb50292e7c7",
+        "name" : "PublishKafka",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "eaf17877-c01d-3d37-a23f-df45c4b5dd28",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "matched" ],
+      "source" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "5ef304b5-604e-3d0c-8999-64c431685983",
+        "name" : "EvaluateJsonPath",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 10
     } ],
     "controllerServices" : [ {
       "bulletinLevel" : "WARN",
@@ -359,16 +419,24 @@
       "groupIdentifier" : "flow-contents-group",
       "identifier" : "9f80def1-3081-385a-8b50-07844162595b",
       "position" : {
-        "x" : 526.0,
-        "y" : 187.9333267211914
+        "x" : 1152.0,
+        "y" : 112.0
+      }
+    }, {
+      "componentType" : "FUNNEL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "b4abf90d-3946-3949-b863-00a7105047a6",
+      "position" : {
+        "x" : 1152.0,
+        "y" : 312.0
       }
     }, {
       "componentType" : "FUNNEL",
       "groupIdentifier" : "flow-contents-group",
       "identifier" : "e98ffe44-3453-30c5-990e-3993f9ba09e9",
       "position" : {
-        "x" : 1000.0,
-        "y" : 32.0
+        "x" : 1152.0,
+        "y" : -88.0
       }
     } ],
     "identifier" : "flow-contents-group",
@@ -402,8 +470,8 @@
       "name" : "JoltTransformJSON",
       "penaltyDuration" : "30 sec",
       "position" : {
-        "x" : 568.0,
-        "y" : 336.0
+        "x" : 520.0,
+        "y" : 72.0
       },
       "properties" : {
         "JSON Source" : "FLOW_FILE",
@@ -504,6 +572,97 @@
       "type" : "org.apache.nifi.processors.jolt.JoltTransformJSON",
       "yieldDuration" : "1 sec"
     }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-standard-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "5ef304b5-604e-3d0c-8999-64c431685983",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "EvaluateJsonPath",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 520.0,
+        "y" : 272.0
+      },
+      "properties" : {
+        "src_ip" : "$.src_ip",
+        "Destination" : "flowfile-attribute",
+        "Max String Length" : "20 MB",
+        "Return Type" : "scalar",
+        "host" : "$.host",
+        "Null Value Representation" : "empty string",
+        "Path Not Found Behavior" : "skip"
+      },
+      "propertyDescriptors" : {
+        "src_ip" : {
+          "displayName" : "src_ip",
+          "dynamic" : true,
+          "identifiesControllerService" : false,
+          "name" : "src_ip",
+          "sensitive" : false
+        },
+        "Destination" : {
+          "displayName" : "Destination",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Destination",
+          "sensitive" : false
+        },
+        "Max String Length" : {
+          "displayName" : "Max String Length",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max String Length",
+          "sensitive" : false
+        },
+        "Return Type" : {
+          "displayName" : "Return Type",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Return Type",
+          "sensitive" : false
+        },
+        "host" : {
+          "displayName" : "host",
+          "dynamic" : true,
+          "identifiesControllerService" : false,
+          "name" : "host",
+          "sensitive" : false
+        },
+        "Null Value Representation" : {
+          "displayName" : "Null Value Representation",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Null Value Representation",
+          "sensitive" : false
+        },
+        "Path Not Found Behavior" : {
+          "displayName" : "Path Not Found Behavior",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Path Not Found Behavior",
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.standard.EvaluateJsonPath",
+      "yieldDuration" : "1 sec"
+    }, {
       "autoTerminatedRelationships" : [ "success" ],
       "backoffMechanism" : "PENALIZE_FLOWFILE",
       "bulletinLevel" : "WARN",
@@ -522,8 +681,8 @@
       "name" : "PublishKafka",
       "penaltyDuration" : "30 sec",
       "position" : {
-        "x" : 536.0,
-        "y" : 592.0
+        "x" : 520.0,
+        "y" : 472.0
       },
       "properties" : {
         "compression.type" : "none",
@@ -533,6 +692,7 @@
         "Header Encoding" : "UTF-8",
         "max.request.size" : "1 MB",
         "Topic Name" : "logs.normalized",
+        "Kafka Key" : "${src_ip:replaceEmpty(${host})}",
         "Kafka Connection Service" : "ec290593-9826-30f9-b765-c231c282eb23",
         "Publish Strategy" : "USE_VALUE",
         "Failure Strategy" : "Route to Failure",
@@ -716,8 +876,8 @@
       "name" : "ConsumeKafka",
       "penaltyDuration" : "30 sec",
       "position" : {
-        "x" : 24.0,
-        "y" : 592.0
+        "x" : 520.0,
+        "y" : -328.0
       },
       "properties" : {
         "Topics" : "logs.raw.trail",
@@ -920,8 +1080,8 @@
       "name" : "ExecuteScript",
       "penaltyDuration" : "30 sec",
       "position" : {
-        "x" : 344.0,
-        "y" : 112.0
+        "x" : 520.0,
+        "y" : -128.0
       },
       "properties" : {
         "Script Engine" : "Groovy",
@@ -1004,6 +1164,6 @@
   "snapshotMetadata" : {
     "author" : "admin",
     "flowIdentifier" : "normalize",
-    "timestamp" : 1797423322530
+    "timestamp" : 1797470088591
   }
 }
