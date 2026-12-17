@@ -11,7 +11,6 @@ import scala.util.control.NonFatal
 
 /**
  * `RuleLoader.refresh()`의 결과 — 매 마이크로배치마다 부른다.
- *
  */
 sealed trait RefreshResult
 
@@ -30,6 +29,7 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
   @volatile private var active: Option[RuleSet]        = None    // 지금 쓰고 있는 규칙셋 — 불통일 때 여기 있는 것으로 계속한다
   @volatile private var lastSignature: Option[String]  = None    // 직전에 읽은 서명 — 이번 서명과 비교해 "바뀌었나"를 판단
   @volatile private var inOutage: Boolean              = false   // 지금 불통 구간 안인지(경보를 구간마다 한 번만 내려고)
+  @volatile private var lastCause: Option[String]      = None    // 불통 구간에서 마지막으로 본 원인(바뀌면 로그 한 줄)
 
   // 통계는 여러 스레드가 함께 읽을 수 있어 원자값으로 센다(세는 동안 값이 어긋나지 않게)
   private val reloadCount          = new AtomicLong(0L)
@@ -50,6 +50,7 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
 
       if (inOutage) {
         inOutage = false
+        lastCause = None
         AlarmSink.logger.warn(s"규칙 DB에 다시 닿았다 — 서명 ${fresh.signature}")
       }
       lastSignature = Some(fresh.signature)
@@ -58,13 +59,20 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
       RefreshResult.Loaded(fresh, changed)
     } catch {
       case NonFatal(error) =>
+        val cause = RuleLoader.causeOf(error)
         if (!inOutage) {
+          // 구간 시작 — 경보 한 번 (지금과 같다)
           inOutage = true
+          lastCause = Some(cause)
           unreachableCount.incrementAndGet()
           alarms.alarm(
             RuleLoader.UnreachableAlarm,
             s"규칙 DB에 닿지 못했다(${rowSource.describe}): ${RuleLoader.describeCause(error)}"
           )
+        } else if (!lastCause.contains(cause)) {
+          // 구간 안에서 원인이 바뀌었다 — 경보는 다시 내지 않고 로그만 남긴다
+          lastCause = Some(cause)
+          AlarmSink.logger.warn(s"규칙 DB 불통 원인이 바뀌었다(${rowSource.describe}): ${RuleLoader.describeCause(error)}")
         }
         active match {
           case Some(last) =>
@@ -112,6 +120,15 @@ object RuleLoader {
    * 접속이 안 되는 것(`08…` · 타임아웃)과 스키마 · 권한이 틀린 것(`42…` · `42501`)이 로그에서 구분되지 않는다.
    * 스키마 · 권한 오류는 스스로 낮지 않으므로(사람이 고쳐야 낫는다), 이 구분이 있어야 사람이 바로 판단할 수 있다.
    */
+  private[loader] def causeOf(error: Throwable): String = {
+    val root = Iterator.iterate(error)(_.getCause).takeWhile(_ != null).take(10).toSeq.last   // 감싼 예외를 벗긴다(깊이 10까지)
+    val state = root match {
+      case sql: SQLException => Option(sql.getSQLState).getOrElse("")
+      case _                 => ""
+    }
+    s"${root.getClass.getName}:$state"
+  }
+
   def describeCause(error: Throwable): String = {
     val base = s"${error.getClass.getSimpleName}: ${error.getMessage}"
     error match {
