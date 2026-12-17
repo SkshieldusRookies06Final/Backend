@@ -6,7 +6,7 @@ import detect.matcher.MinimalMatcher
 import detect.model.RuleSet
 import detect.runtime.{KafkaIO, RuleBroadcaster, SparkSessions}
 import org.apache.spark.sql.DataFrame
-import org.apache.spark.sql.functions.{col, concat_ws, get_json_object, udf}
+import org.apache.spark.sql.functions.{col, concat_ws, get_json_object, lit, udf}
 import org.apache.spark.sql.streaming.Trigger
 /**
  * 규칙은 일정 시간마다가 아니라 **매 마이크로배치마다** 다시 로드한다.
@@ -14,6 +14,7 @@ import org.apache.spark.sql.streaming.Trigger
  * 여기서 서명이란, DB 규칙 행을 다 읽어 id순으로 정리해서 만든 SHA-256 해시다.
  */
 object DetectJob {
+  /** `key` · `value` 표를 어딘가에 쓰는 함수. 실행할 때는 Kafka, 테스트에서는 메모리다. */
   type AlertWrite = (DataFrame, Long) => Unit
 
   def kafkaWriter(bootstrap: String, topic: String): AlertWrite =
@@ -38,24 +39,34 @@ object DetectJob {
 
     val (broadcastRules, redeployed) = broadcaster.acquire(ruleSet)
 
-    // executor에서 도는 UDF — 브로드캐스트된 규칙셋만 본다(DB 접속 없음, 직렬화 가능한 값만)
+    // 탐지 결과의 detected_at — 드라이버가 배치마다 한 번 정해 UDF에 넘긴다(UDF 안에서 현재 시각을 읽지 않는다)
+    val detectedAtMillis = System.currentTimeMillis()
+
+    // executor에서 도는 평가 UDF — 브로드캐스트된 규칙셋만 본다(DB 접속 없음, 직렬화 가능한 값만).
+    // 함수는 순수하지만 asNondeterministic으로 표시한다: 결과 칸을 여러 번 꺼내 쓸 때
+    // 최적화기가 UDF를 칸마다 복제해 같은 이벤트를 두 번 대조하지 않게 막으려는 것이다.
     val detect =
-      udf((eventJson: String) => MinimalMatcher.evaluateAndDraft(broadcastRules.value, eventJson).orNull)
+      udf((eventJson: String, atMillis: Long) => MinimalMatcher.detect(broadcastRules.value, eventJson, atMillis))
         .asNondeterministic()
 
-    val alerts = batch
+    val evaluated = batch
       .select(col("json"))                                   // Kafka 메시지 값(이벤트 JSON 문자열)
       .where(col("json").isNotNull)                          // 값이 빈 메시지는 대조할 것이 없다
-      .select(detect(col("json")).as("alert"))               // 규칙에 대어 보고 알림 JSON을 만든다(executor에서 병렬로)
-      .where(col("alert").isNotNull)                         // 걸린 규칙이 없는 이벤트는 여기서 사라진다
-      .select(
-        // 키를 이렇게 두는 이유: 같은 규칙 · 같은 그룹의 알림이 같은 파티션으로 가서 순서가 유지되게 하려는 것
-        concat_ws("|", get_json_object(col("alert"), "$.rule_id"), get_json_object(col("alert"), "$.group.value"))
-          .as("key"),
-        col("alert").as("value")
-      )
+      .select(col("json"), detect(col("json"), lit(detectedAtMillis)).as("out"))  // 규칙에 대어 본다(executor에서 병렬로)
+      .persist()                                             // 결과를 여러 번 쓰는 동안 Kafka를 다시 읽거나 다시 대조하지 않게
 
-    write(alerts, batchId)
+    try {
+      val alerts = evaluated
+        .where(col("out.alert").isNotNull)                   // 걸린 규칙이 없는 이벤트는 알림이 없다
+        .select(
+          // 키: 같은 규칙 · 같은 그룹의 알림이 같은 Kafka 파티션에 모이게 한다(쓰는 순서까지 보장하지는 않는다)
+          concat_ws("|", get_json_object(col("out.alert"), "$.rule_id"), get_json_object(col("out.alert"), "$.group.value"))
+            .as("key"),
+          col("out.alert").as("value")
+        )
+
+      write(alerts, batchId)                                 // 평가 오류(out.ruleError)를 DLQ로 보내는 일은 T-004
+    } finally evaluated.unpersist()
 
     BatchOutcome(
       batchId = batchId,
