@@ -14,7 +14,7 @@ import ConditionEvaluator.Verdict
  * 최소 대조기 — 이벤트 하나를 규칙판 전체에 대어 보고, 걸리면 알림 JSON 한 줄을 만든다.
  *
  * - 처음 맞은 규칙에서 멈추지 않고 모든 규칙에 대어 본다(멀티 라벨). 알림은 이벤트당 한 건이다.
- * - 규칙 하나의 판정은 `ConditionEvaluator`(T-002)가 한다. 평가 오류는 `ruleError` 칸으로 돌려준다.
+ * - 규칙 하나의 판정은 `ConditionEvaluator`(T-002)가 한다. 평가 오류는 `ruleError`로 돌려 DLQ로 보낸다(T-004).
  */
 object MinimalMatcher {
   // 결과를 담는 값
@@ -54,10 +54,11 @@ object MinimalMatcher {
    * 이벤트 하나를 대조한 결과 — 평가 UDF가 Spark에 돌려주는 구조체(`struct`)다.
    *
    * - `alert`: 걸린 규칙이 있으면 `alerts.new`에 쓸 탐지 결과 JSON, 없으면 null
-   * - `ruleError`: 평가 오류가 있으면 사유(규칙 번호: 이유), 없으면 null
+   * - `ruleError`: 평가 오류가 있으면 사유(규칙 번호: 이유), 없으면 null — 있으면 그 이벤트를 `RULE_ERROR` DLQ로 보낸다(T-004)
    * - `matched`: 걸린 규칙 목록(규칙 번호 순)
    *
-   * 알림과 오류가 함께 있을 수 있다(한 규칙은 걸리고 다른 규칙은 오류).
+   * 알림과 오류가 함께 있을 수 있다(한 규칙은 걸리고 다른 규칙은 오류). 그때는 둘 다 쓴다 — 걸린 규칙의 알림을 버리지 않고,
+   * 오류 난 규칙 때문에 그 이벤트를 DLQ에도 남긴다.
    */
   final case class DetectOutcome(alert: Option[String], ruleError: Option[String], matched: Seq[MatchedRule])
 
@@ -181,8 +182,8 @@ object MinimalMatcher {
    * 순수 함수다: 같은 규칙판 · 같은 이벤트 · 같은 `detectedAtMillis`면 같은 답이다. 시각은 드라이버가 배치마다 정해 넘긴다
    * (G06a-T-002 제약 — 평가 UDF 안에서 현재 시각을 읽지 않는다).
    *
-   * 이벤트 자체를 읽을 수 없거나(JSON 아님) `event_id`가 없으면 규칙에 대어 볼 수 없다. 버리지 않고 평가 오류로 돌린다
-   * (「처리에 실패한 메시지는 버리지 않는다」).
+   * 이벤트 자체를 읽을 수 없거나(JSON 아님) `event_id`가 없으면 규칙에 대어 볼 수 없다. 버리지 않고 평가 오류로 돌려
+   * DLQ에 남긴다(「처리에 실패한 메시지는 버리지 않는다」).
    */
   def detect(ruleSet: RuleSet, eventJson: String, detectedAtMillis: Long): DetectOutcome =
     evaluate(ruleSet, eventJson) match {

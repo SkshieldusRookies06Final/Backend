@@ -6,7 +6,7 @@ import detect.matcher.MinimalMatcher
 import detect.model.RuleSet
 import detect.runtime.{KafkaIO, RuleBroadcaster, SparkSessions}
 import org.apache.spark.sql.DataFrame
-import org.apache.spark.sql.functions.{col, concat_ws, get_json_object, lit, udf}
+import org.apache.spark.sql.functions.{col, concat_ws, get_json_object, lit, struct, to_json, udf}
 import org.apache.spark.sql.streaming.Trigger
 /**
  * 규칙은 일정 시간마다가 아니라 **매 마이크로배치마다** 다시 로드한다.
@@ -16,6 +16,12 @@ import org.apache.spark.sql.streaming.Trigger
 object DetectJob {
   /** `key` · `value` 표를 어딘가에 쓰는 함수. 실행할 때는 Kafka, 테스트에서는 메모리다. */
   type AlertWrite = (DataFrame, Long) => Unit
+  /** DLQ에 쓰는 함수 — 모양은 `AlertWrite`와 같고, 어디로 가는지 이름으로 드러낸다. */
+  type DlqWrite = (DataFrame, Long) => Unit
+
+  /** 정규화 후 DLQ 메시지의 단계 · 사유 코드(02-2 「처리 실패 메시지 — DLQ」). */
+  val DlqStage: String      = "detect"
+  val RuleErrorCode: String = "RULE_ERROR"
 
   def kafkaWriter(bootstrap: String, topic: String): AlertWrite =
     (alerts : DataFrame, _: Long) => KafkaIO.write(alerts, bootstrap, topic)
@@ -26,7 +32,8 @@ object DetectJob {
     batch :DataFrame,
     batchId: Long,
     ruleWaitMillis: Long,
-    write: AlertWrite
+    write: AlertWrite,
+    writeDlq: DlqWrite
   ): BatchOutcome = {
     val (ruleSet, changed, kept) = loader.refresh() match {
       case RefreshResult.Loaded(rules, changed) =>
@@ -43,7 +50,7 @@ object DetectJob {
     val detectedAtMillis = System.currentTimeMillis()
 
     // executor에서 도는 평가 UDF — 브로드캐스트된 규칙셋만 본다(DB 접속 없음, 직렬화 가능한 값만).
-    // 함수는 순수하지만 asNondeterministic으로 표시한다: 결과 칸을 여러 번 꺼내 쓸 때
+    // 함수는 순수하지만 asNondeterministic으로 표시한다: 아래에서 결과 칸을 두 번(알림 · DLQ) 꺼내 쓰는데,
     // 최적화기가 UDF를 칸마다 복제해 같은 이벤트를 두 번 대조하지 않게 막으려는 것이다.
     val detect =
       udf((eventJson: String, atMillis: Long) => MinimalMatcher.detect(broadcastRules.value, eventJson, atMillis))
@@ -53,7 +60,7 @@ object DetectJob {
       .select(col("json"))                                   // Kafka 메시지 값(이벤트 JSON 문자열)
       .where(col("json").isNotNull)                          // 값이 빈 메시지는 대조할 것이 없다
       .select(col("json"), detect(col("json"), lit(detectedAtMillis)).as("out"))  // 규칙에 대어 본다(executor에서 병렬로)
-      .persist()                                             // 결과를 여러 번 쓰는 동안 Kafka를 다시 읽거나 다시 대조하지 않게
+      .persist()                                             // 알림 · DLQ 두 번 쓰는 동안 Kafka를 다시 읽거나 다시 대조하지 않게
 
     try {
       val alerts = evaluated
@@ -65,7 +72,17 @@ object DetectJob {
           col("out.alert").as("value")
         )
 
-      write(alerts, batchId)                                 // 평가 오류(out.ruleError)를 DLQ로 보내는 일은 T-004
+      // 평가 오류 → 정규화 후 DLQ. 값은 stage · reason · original 세 칸뿐이고 original은 받은 이벤트 문자열 그대로,
+      // 키는 로그 소스 값이다(02-2 「처리 실패 메시지 — DLQ」 · ADR-145). 사유의 자세한 글은 DLQ에 싣지 않는다(칸이 셋뿐).
+      val ruleErrors = evaluated
+        .where(col("out.ruleError").isNotNull)
+        .select(
+          get_json_object(col("json"), "$.source_type").as("key"),
+          to_json(struct(lit(DlqStage).as("stage"), lit(RuleErrorCode).as("reason"), col("json").as("original"))).as("value")
+        )
+
+      write(alerts, batchId)
+      writeDlq(ruleErrors, batchId)
     } finally evaluated.unpersist()
 
     BatchOutcome(
@@ -104,11 +121,12 @@ object DetectJob {
 
     val source = KafkaIO.source(spark, config)
     val write = kafkaWriter(config.kafkaBootstrap, config.alertTopic)
+    val writeDlq: DlqWrite = kafkaWriter(config.kafkaBootstrap, config.dlqTopic)
 
     val query = source.writeStream
       .foreachBatch { (batch: DataFrame, batchId: Long) =>
         val outcome =
-          try processBatch(loader, broadcaster, batch, batchId, config.ruleWaitMillis, write)
+          try processBatch(loader, broadcaster, batch, batchId, config.ruleWaitMillis, write, writeDlq)
           catch {
             case e: Throwable =>
               println(s"[batch $batchId] 실패 — ${e.getMessage}")

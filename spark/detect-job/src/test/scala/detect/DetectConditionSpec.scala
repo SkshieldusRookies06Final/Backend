@@ -326,23 +326,27 @@ final class DetectConditionSpec extends AnyFlatSpec with Matchers with BeforeAnd
     override def describe: String           = "고정 규칙(테스트)"
   }
 
-  /** 배치 하나를 돌리고 `alerts.new`에 쓸 값을 모은다. */
-  private def runBatch(rows: Vector[RawRuleRow], events: Seq[String]): Vector[String] = {
+  /** 배치 하나를 돌리고 `alerts.new` · DLQ에 쓸 값을 모은다. */
+  private def runBatch(rows: Vector[RawRuleRow], events: Seq[String]): (Vector[String], Vector[String]) = {
     implicit val encoder = Encoders.STRING
     val loader      = new RuleLoader(new FixedRules(rows), new AlarmSink.TestLog)
     val broadcaster = new RuleBroadcaster(spark)
     val alerts      = mutable.ArrayBuffer.empty[String]
-    val write: DetectJob.AlertWrite = (df: DataFrame, _: Long) => df.collect().foreach((r: Row) => alerts += r.getString(1))
-    try DetectJob.processBatch(loader, broadcaster, spark.createDataset(events).toDF("json"), 0L, 1000L, write)
+    val dlq         = mutable.ArrayBuffer.empty[String]
+    val write: DetectJob.AlertWrite  = (df: DataFrame, _: Long) => df.collect().foreach((r: Row) => alerts += r.getString(1))
+    val writeDlq: DetectJob.DlqWrite = (df: DataFrame, _: Long) => df.collect().foreach((r: Row) => dlq += r.getString(1))
+    try DetectJob.processBatch(loader, broadcaster, spark.createDataset(events).toDF("json"), 0L, 1000L, write, writeDlq)
     finally broadcaster.release()
-    alerts.toVector
+    (alerts.toVector, dlq.toVector)
   }
 
   "G06a-T-002 [수용 기준]" should "test_detect_condition_requires_all_lines — 두 줄 가운데 한 줄만 맞는 이벤트는 알림 0건" in {
     val twoLines = row("R-961", cond(line("event_name", "equal", "\"ConsoleLogin\""), line("action", "equal", "\"failure\"")))
     val oneLineOnly = event("e-one-line") { n => n.put("event_name", "ConsoleLogin"); n.put("action", "success") }
 
-    runBatch(Vector(twoLines), Seq(oneLineOnly)) shouldBe empty
+    val (alerts, dlq) = runBatch(Vector(twoLines), Seq(oneLineOnly))
+    alerts shouldBe empty
+    dlq shouldBe empty
   }
 
   it should "test_detect_list_operator_matches_prefix — 목록 값 셋 가운데 하나가 앞부분으로 시작하면 그 규칙의 알림 1건" in {
@@ -355,8 +359,9 @@ final class DetectConditionSpec extends AnyFlatSpec with Matchers with BeforeAnd
       a.add("zerolog:blocked-ip")
     }
 
-    val alerts = runBatch(Vector(prefixRule), Seq(threeLabels))
+    val (alerts, dlq) = runBatch(Vector(prefixRule), Seq(threeLabels))
     alerts.size shouldBe 1
     mapper.readTree(alerts.head).get("rule_id").asText() shouldBe "R-962"
+    dlq shouldBe empty
   }
 }

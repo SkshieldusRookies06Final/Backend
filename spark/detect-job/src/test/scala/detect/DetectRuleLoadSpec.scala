@@ -135,13 +135,16 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
       alerts.collect().foreach { (row: Row) =>
         captured += ((row.getString(0), row.getString(1)))
       }
+    val noDlq: DetectJob.DlqWrite = (dlq: DataFrame, _: Long) =>
+      withClue("이 시험의 이벤트는 평가 오류가 없어야 한다") { dlq.count() shouldBe 0L }
     val outcome = DetectJob.processBatch(
       loader,
       broadcaster,
       batch,
       0L,
       ruleWaitMillis = 1000L,
-      write = write
+      write = write,
+      writeDlq = noDlq
     )
     (captured.toVector, outcome)
   }
