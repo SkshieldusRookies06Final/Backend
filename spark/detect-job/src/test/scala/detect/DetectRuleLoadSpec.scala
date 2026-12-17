@@ -136,7 +136,6 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
         captured += ((row.getString(0), row.getString(1)))
       }
     val outcome = DetectJob.processBatch(
-      spark,
       loader,
       broadcaster,
       batch,
@@ -186,7 +185,9 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     // 읽은 행이 곧 규칙이 된다(검증을 통과한다)
     val rule = DetectRuleParser.fromRow(row).right.get
     rule.onMissing shouldBe "skip"
-    rule.condition.single shouldBe DetectRule.ConditionLine("user_type", "equal", "Root")
+    rule.condition.lines shouldBe Vector(
+      DetectRule.ConditionLine(DetectRule.FieldRef("user_type", Vector.empty), DetectRule.Operator.Equal("Root"))
+    )
   }
 
   // ---------------------------------------------------------------------------
@@ -256,10 +257,10 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
       ruleRow(id = "R-101", condition = """{"all": []}"""),
       ruleRow(id = "R-102", condition = """[{"field": "user_type"}]"""),
       ruleRow(id = "R-103", condition = """{"all": [{"field": "user_type", "op": "equal", "value": "Root"}"""),
-      ruleRow(id = "R-104", condition = """{"all": [{"field": "user_type", "op": "in", "value": ["Root"]}]}"""),
+      ruleRow(id = "R-104", condition = """{"all": [{"field": "user_type", "op": "regex", "value": "Root"}]}"""),
       ruleRow(id = "R-105", condition = """{"all": [{"field": "user_type", "op": "equal"}]}"""),
-      ruleRow(id = "R-106", condition = """{"all": [{"field": "raw.requestParameters.policyArn", "op": "equal", "value": "arn:aws:iam::aws:policy/AdministratorAccess"}]}"""),
-      ruleRow(id = "R-107", condition = """{"all": [{"field": "a", "op": "equal", "value": "1"}, {"field": "b", "op": "equal", "value": "2"}]}"""),
+      ruleRow(id = "R-106", condition = """{"all": [{"field": "requestParameters.policyArn", "op": "equal", "value": "x"}]}"""),
+      ruleRow(id = "R-107", condition = """{"all": [{"field": "a", "op": "equal", "value": "1"}, {"field": "b", "op": "in", "value": "2"}]}"""),
       ruleRow(id = "R-108", condition = """{"match": [{"field": "a", "op": "equal", "value": "1"}]}""")
     )
     val ruleSet = RuleSetBuilder.fromRows(ruleRow(id = "R-002") +: broken)
@@ -269,8 +270,9 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
 
     // 왜 빠졌는지 남는다(운영자가 테이블을 고칠 수 있게)
     val reasons = ruleSet.rejected.flatMap(_.reasons).mkString(" ")
-    reasons should include("여러 줄")
-    reasons should include("T-002")
+    reasons should include("지원하지 않는다")       // 모르는 연산자
+    reasons should include("중첩 경로")             // 정규화 필드는 한 단계
+    reasons should include("2번째 줄")              // 여러 줄 가운데 틀린 줄을 가리킨다
     reasons should include("JSON으로 읽히지 않는다")
   }
 

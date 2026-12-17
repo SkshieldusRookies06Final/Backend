@@ -1,0 +1,263 @@
+package detect.matcher
+
+import detect.model.DetectRule
+import detect.model.DetectRule.{ConditionLine, FieldRef, Operator}
+
+import java.util.Locale
+
+import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
+
+/**
+ * 조건 평가기 — (규칙 하나 × 이벤트 하나)가 맞는지 판정한다(G06a-T-002).
+ *
+ * - 조건이 여러 줄이면 **전부 맞아야** 일치다. 줄은 적힌 차례로 보고, 맞지 않는 줄을 만나면 거기서 멈춘다.
+ *   그래서 싼 줄(`event_name` 같은)을 앞에, `raw`를 보는 줄을 뒤에 적으면 `raw`를 읽는 일이 줄어든다.
+ * - 판정은 넷이다. 맞음 · 안 맞음 · 필드 없음(`on_missing` — T-003) · 평가 오류(`RULE_ERROR` DLQ — T-004).
+ *   - 필드 없음: 필드가 이벤트에 없거나 값이 JSON `null`이다. `raw` 안쪽 경로가 중간에 끊긴 것도 필드 없음이다.
+ *   - 평가 오류: 필드는 있는데 연산자에 맞지 않는 타입이다. 조건이 `raw`를 보는데 `raw`가 JSON으로 읽히지 않는 것도 오류다
+ *     (필드 없음이 아니므로 `on_missing`으로 건너뛰지 않는다).
+ * - 순수 함수다. 규칙과 이벤트만 보고, 시각 · 난수 · 바깥 상태를 쓰지 않는다(Spark가 다시 돌려도 같은 답).
+ * - 모든 규칙에 대어 보는 루프와 걸린 규칙 모으기는 `MinimalMatcher`(T-001)가 한다. 여기는 한 쌍만 본다.
+ */
+private[detect] object ConditionEvaluator {
+
+  sealed trait Verdict extends Serializable
+  object Verdict {
+    case object Matched                          extends Verdict
+    case object NotMatched                       extends Verdict
+    final case class Missing(field: String)      extends Verdict // 조건이 보는 필드가 없다 → on_missing
+    final case class Failed(reason: String)      extends Verdict // 평가 오류 → RULE_ERROR
+  }
+
+  private object Holder { val mapper: ObjectMapper = new ObjectMapper() }
+  private def mapper: ObjectMapper = Holder.mapper
+
+  /**
+   * 이벤트 하나를 규칙 여럿이 같이 볼 때 쓰는 창. `raw`는 그것을 보는 규칙이 처음 물을 때 **한 번만** 읽어 둔다
+   * (G-06 「원본 `raw`를 보는 조건」 — 조건이 `raw`를 보는 규칙에서만 파싱한다).
+   */
+  final class EventView(val event: JsonNode) {
+    lazy val raw: RawState = {
+      val node = event.get(DetectRule.RawField)
+      if (node == null || node.isNull) RawState.Absent
+      else if (!node.isTextual) RawState.Broken("raw 가 문자열이 아니다")
+      else
+        try {
+          val parsed = mapper.readTree(node.asText())
+          if (parsed == null || !parsed.isObject) RawState.Broken("raw 가 JSON 객체가 아니다")
+          else RawState.Parsed(parsed)
+        } catch { case e: Exception => RawState.Broken(s"raw 가 JSON으로 읽히지 않는다: ${firstLine(e.getMessage)}") }
+    }
+  }
+
+  sealed trait RawState
+  object RawState {
+    case object Absent                         extends RawState
+    final case class Broken(reason: String)    extends RawState
+    final case class Parsed(node: JsonNode)    extends RawState
+  }
+
+  /** 규칙 하나 판정 — 줄을 차례로 보고, 맞지 않는 첫 줄의 판정을 돌려준다. 다 맞으면 맞음. */
+  def evaluate(rule: DetectRule, view: EventView): Verdict = {
+    val it = rule.condition.lines.iterator
+    while (it.hasNext) {
+      evaluateLine(it.next(), view) match {
+        case Verdict.Matched => ()
+        case other           => return other
+      }
+    }
+    Verdict.Matched
+  }
+
+  def evaluateLine(line: ConditionLine, view: EventView): Verdict =
+    lookup(line.field, view) match {
+      case Left(verdict) => verdict
+      case Right(node)   => applyOperator(line.field.text, line.operator, node)
+    }
+
+  /** 필드 값을 찾는다. 없거나 `null`이면 `Missing`, `raw`가 깨졌거나 경로 중간이 객체가 아니면 `Failed`. */
+  private def lookup(ref: FieldRef, view: EventView): Either[Verdict, JsonNode] =
+    if (!ref.readsRaw) {
+      val node = view.event.get(ref.text)
+      if (node == null || node.isNull) Left(Verdict.Missing(ref.text)) else Right(node)
+    } else
+      view.raw match {
+        case RawState.Absent         => Left(Verdict.Missing(DetectRule.RawField))
+        case RawState.Broken(reason) => Left(Verdict.Failed(reason))
+        case RawState.Parsed(root)   =>
+          var current = root
+          val steps   = ref.rawPath.iterator
+          var walked  = DetectRule.RawField
+          while (steps.hasNext) {
+            val step = steps.next()
+            if (!current.isObject)
+              return Left(Verdict.Failed(s"'$walked' 가 객체가 아니라 '${ref.text}' 경로를 따라갈 수 없다"))
+            val next = current.get(step)
+            walked = s"$walked.$step"
+            if (next == null || next.isNull) return Left(Verdict.Missing(walked))
+            current = next
+          }
+          Right(current)
+      }
+
+  private def applyOperator(field: String, operator: Operator, node: JsonNode): Verdict = operator match {
+    case Operator.Equal(expected) =>
+      if (node.isContainerNode) typeError(field, "equal", "스칼라(객체 · 배열이 아닌 값)")
+      else verdict(scalarText(node) == expected)
+
+    case Operator.In(values) =>
+      if (node.isContainerNode) typeError(field, "in", "스칼라(객체 · 배열이 아닌 값)")
+      else verdict(values.contains(scalarText(node)))
+
+    case Operator.Contains(part) =>
+      if (!node.isTextual) typeError(field, "contains", "문자열")
+      else verdict(node.asText().contains(part))
+
+    case Operator.Prefix(head) =>
+      if (!node.isArray) typeError(field, "prefix", "문자열 목록")
+      else {
+        var hit = false
+        val it  = node.elements()
+        while (it.hasNext) {
+          val item = it.next()
+          if (item.isNull) ()                                   // 빈 칸은 표시가 아니다
+          else if (!item.isTextual) return typeError(field, "prefix", "문자열 목록")
+          else if (item.asText().startsWith(head)) hit = true
+        }
+        verdict(hit)
+      }
+
+    case op: Operator.IpPermission => IpPermissionCheck.evaluate(field, op, node)
+  }
+
+  private def verdict(hit: Boolean): Verdict = if (hit) Verdict.Matched else Verdict.NotMatched
+
+  private def typeError(field: String, op: String, expected: String): Verdict =
+    Verdict.Failed(s"필드 '$field' 의 값이 $op 에 맞지 않는다($expected 이어야 한다)")
+
+  /** 스칼라를 문자열로. 숫자는 꼬리 0 · 지수 표기 없이(22.0 → "22") — 파서가 규칙 값에 쓰는 규칙과 같다. */
+  def scalarText(node: JsonNode): String =
+    if (node == null || node.isNull) ""
+    else if (node.isTextual) node.asText()
+    else if (node.isNumber) node.decimalValue().stripTrailingZeros().toPlainString
+    else if (node.isBoolean) node.asText()
+    else ""
+
+  private def firstLine(message: String): String =
+    Option(message).map(_.linesIterator.toList.headOption.getOrElse("")).getOrElse("")
+
+  /**
+   * 권한 항목 검사(`ip_permission`) — 보안 그룹 호출의 `requestParameters`를 받아 권한 항목을 **하나씩** 본다.
+   *
+   * - 권한 항목: `ipPermissions.items[]`. 없거나 비었으면 옛 호출 방식으로 보고, `requestParameters` 바로 아래의
+   *   `ipProtocol` · `fromPort` · `toPort` · `cidrIp`(· `cidrIpv6`)를 항목 하나로 감싼다(G-04 · G-16).
+   * - 한 항목 안에서 ① 허용 대역이 규칙의 `cidrs` 가운데 하나이고 ② 포트가 걸리면 일치다. 항목을 넘나들며 보지 않는다.
+   * - 포트가 걸린다: 프로토콜이 `-1`(모든 프로토콜)이면 포트를 보지 않고 걸린다. TCP · UDP(`tcp` · `udp` · `6` · `17`)면
+   *   `fromPort`~`toPort`가 규칙의 `ports`와 하나라도 겹치면 걸린다. ICMP를 비롯한 그 밖의 프로토콜은 포트가 아니라 걸리지 않는다.
+   * - 대역은 적힌 문자열 그대로 견준다(`0.0.0.0/0` · `::/0`). 대역 계산은 하지 않는다.
+   */
+  private object IpPermissionCheck {
+    private val PortProtocols = Set("tcp", "udp", "6", "17")
+    private val AllProtocols  = "-1"
+    private val LegacyKeys    = Vector("ipProtocol", "fromPort", "toPort", "cidrIp", "cidrIpv6")
+
+    def evaluate(field: String, op: Operator.IpPermission, params: JsonNode): Verdict = {
+      if (!params.isObject) return typeError(field, "ip_permission", "객체(requestParameters)")
+
+      val items: Vector[JsonNode] = permissionItems(params) match {
+        case Left(reason) => return Verdict.Failed(reason)
+        case Right(found) => found
+      }
+      if (items.isEmpty) return Verdict.Missing(s"$field.ipPermissions")
+
+      var hit = false
+      val it  = items.iterator
+      while (it.hasNext) {
+        itemMatches(it.next(), op) match {
+          case Left(reason) => return Verdict.Failed(reason)
+          case Right(true)  => hit = true
+          case Right(false) => ()
+        }
+      }
+      verdict(hit)
+    }
+
+    /** 권한 항목 목록 — `ipPermissions.items[]`가 있으면 그것, 없으면 옛 호출 방식의 항목 하나(그것도 없으면 빈 목록). */
+    private def permissionItems(params: JsonNode): Either[String, Vector[JsonNode]] = {
+      val permissions = params.get("ipPermissions")
+      val listed: Vector[JsonNode] =
+        if (permissions == null || permissions.isNull) Vector.empty
+        else if (permissions.isObject) {
+          val items = permissions.get("items")
+          if (items == null || items.isNull) Vector.empty
+          else if (!items.isArray) return Left("ipPermissions.items 가 목록이 아니다")
+          else elements(items)
+        } else if (permissions.isArray) elements(permissions)
+        else return Left("ipPermissions 가 객체 · 목록이 아니다")
+
+      if (listed.nonEmpty) {
+        listed.find(!_.isObject) match {
+          case Some(_) => Left("ipPermissions.items 에 객체가 아닌 항목이 있다")
+          case None    => Right(listed)
+        }
+      } else if (LegacyKeys.exists(k => params.hasNonNull(k))) Right(Vector(params)) // 옛 호출 방식 — 항목 하나
+      else Right(Vector.empty)
+    }
+
+    private def itemMatches(item: JsonNode, op: Operator.IpPermission): Either[String, Boolean] =
+      for {
+        cidrs <- itemCidrs(item)
+        ports <- portHit(item, op.ports)
+      } yield ports && cidrs.exists(op.cidrs.contains)
+
+    /** 항목의 허용 대역 — `ipRanges.items[].cidrIp` · `ipv6Ranges.items[].cidrIpv6`, 옛 방식은 `cidrIp` · `cidrIpv6`. */
+    private def itemCidrs(item: JsonNode): Either[String, Vector[String]] =
+      for {
+        v4     <- ranges(item.get("ipRanges"), "cidrIp")
+        v6     <- ranges(item.get("ipv6Ranges"), "cidrIpv6")
+        legacy <- Right(Vector("cidrIp", "cidrIpv6").flatMap(k => Option(item.get(k)).filter(_.isTextual).map(_.asText().trim)))
+      } yield v4 ++ v6 ++ legacy
+
+    private def ranges(node: JsonNode, key: String): Either[String, Vector[String]] = {
+      if (node == null || node.isNull) return Right(Vector.empty)
+      val list =
+        if (node.isObject) Option(node.get("items")).filter(!_.isNull).getOrElse(mapper.createArrayNode())
+        else node
+      if (!list.isArray) return Left(s"권한 항목의 대역 목록($key)이 목록이 아니다")
+      Right(elements(list).flatMap(r => Option(r.get(key)).filter(_.isTextual).map(_.asText().trim)))
+    }
+
+    private def portHit(item: JsonNode, ports: Vector[Int]): Either[String, Boolean] = {
+      val protocol = Option(item.get("ipProtocol")).filter(!_.isNull).map(scalarText).map(_.trim.toLowerCase(Locale.ROOT))
+      protocol match {
+        case Some(AllProtocols)                     => Right(true)
+        case Some(p) if PortProtocols.contains(p)   =>
+          for {
+            from <- port(item, "fromPort")
+            to   <- port(item, "toPort")
+          } yield (from, to) match {
+            case (Some(f), Some(t)) => val (lo, hi) = (math.min(f, t), math.max(f, t)); ports.exists(p => p >= lo && p <= hi)
+            case (Some(f), None)    => ports.contains(f)
+            case (None, Some(t))    => ports.contains(t)
+            case (None, None)       => false
+          }
+        case _ => Right(false) // ICMP · ICMPv6 · 그 밖 · 프로토콜 없음 — 포트가 아니다
+      }
+    }
+
+    private def port(item: JsonNode, key: String): Either[String, Option[Int]] = {
+      val node = item.get(key)
+      if (node == null || node.isNull) Right(None)
+      else if (node.isIntegralNumber && node.canConvertToInt) Right(Some(node.asInt()))
+      else if (node.isTextual && node.asText().trim.matches("-?[0-9]{1,5}")) Right(Some(node.asText().trim.toInt))
+      else Left(s"권한 항목의 $key 가 정수가 아니다: $node")
+    }
+
+    private def elements(array: JsonNode): Vector[JsonNode] = {
+      val out = Vector.newBuilder[JsonNode]
+      val it  = array.elements()
+      while (it.hasNext) out += it.next()
+      out.result()
+    }
+  }
+}

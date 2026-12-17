@@ -79,8 +79,12 @@ private[detect] object DetectRuleParser {
   /**
    * 조건 JSON 문자열을 `Condition`으로 바꾼다. 읽히지 않거나 모양이 다르면 `Left(이유)`.
    *
-   * 지금은 `{"all": [ 한 줄 ]}`만 받는다 — 여러 줄 AND · 중첩 경로 · `equal` 외 연산자는 T-002의 몫이라
-   * 여기서 미리 받아 두지 않는다(받아 두면 T-002에서 같은 판단을 두 번 하게 된다).
+   * 모양: `{"all": [ 줄, 줄, ... ]}` — 줄이 여럿이면 전부 맞아야 일치다(AND).
+   * 줄 하나: `{"field": 필드, "op": 연산자, "value": 값}`
+   *  - `equal` · `in` · `contains` — 값 하나용. `in`의 값은 스칼라 목록이다
+   *  - `prefix` — 목록 값 필드용(`rule_labels`). 값은 앞부분 문자열이다
+   *  - 필드가 `raw.`로 시작하면 원본 `raw`를 JSON으로 읽어 그 안쪽 경로를 본다. 이때 연산자는 `equal` · `ip_permission`만 쓴다
+   *  - `ip_permission` — `raw` 권한 항목 검사. 값은 `{"cidrs": [대역...], "ports": [포트...]}`
    */
   private def parseCondition(json: String): Either[String, Condition] = {
     if (json == null || json.trim.isEmpty) return Left("condition 이 비었다")
@@ -91,73 +95,156 @@ private[detect] object DetectRuleParser {
 
     if (root == null || !root.isObject) return Left("condition 은 JSON 객체여야 한다")
 
-    val keys = {
-      val it     = root.fieldNames()
-      val buffer = Vector.newBuilder[String]
-      while (it.hasNext) buffer += it.next()
-      buffer.result()
-    }
-    keys.find(_ != "all") match {
-      case Some(extra) => return Left(s"condition 에 모르는 키 '$extra' 가 있다(지금은 'all' 하나만 쓴다)")
+    fieldNames(root).find(_ != "all") match {
+      case Some(extra) => return Left(s"condition 에 모르는 키 '$extra' 가 있다('all' 하나만 쓴다)")
       case None        => ()
     }
 
     val all = root.get("all")
     if (all == null || !all.isArray) return Left("condition 에 'all' 배열이 없다")
+    if (all.size() == 0) return Left("'all'이 비었다(조건 한 줄 이상이어야 한다)")
 
     val lines = Vector.newBuilder[ConditionLine]
+    var index = 0
     val it    = all.elements()
-    var count = 0
     while (it.hasNext) {
-      count += 1
+      index += 1
       val node = it.next()
-      if (!node.isObject) return Left(s"'all'의 ${count}번째 줄이 JSON 객체가 아니다")
-      parseLine(node, count) match {
+      if (!node.isObject) return Left(s"'all'의 ${index}번째 줄이 JSON 객체가 아니다")
+      parseLine(node, index) match {
         case Left(reason) => return Left(reason)
         case Right(line)  => lines += line
       }
     }
-
-    if (count == 0) return Left("'all'이 비었다(조건 한 줄 이상이어야 한다)")
-    if (count > 1)
-      return Left(s"'all'의 줄이 $count 개다 — 여러 줄(전부 AND)은 T-002가 맡는다. T-001은 한 줄만 받는다")
-
     Right(Condition(lines.result()))
   }
 
+  private val LineKeys = Set("field", "op", "value")
+
   /** 조건 한 줄(`field` · `op` · `value`)을 읽고 검사한다. `index`는 오류 문구에 "몇 번째 줄"을 적기 위한 것. */
   private def parseLine(node: JsonNode, index: Int): Either[String, ConditionLine] = {
+    val where = s"'all'의 ${index}번째 줄"
+
+    fieldNames(node).find(k => !LineKeys.contains(k)) match {
+      case Some(extra) => return Left(s"$where 에 모르는 키 '$extra' 가 있다(field · op · value 만 쓴다)")
+      case None        => ()
+    }
+
     val field = node.get("field")
     val op    = node.get("op")
     val value = node.get("value")
 
     if (field == null || !field.isTextual || field.asText().trim.isEmpty)
-      return Left(s"'all'의 ${index}번째 줄에 field(문자열)가 없다")
-
+      return Left(s"$where 에 field(문자열)가 없다")
     if (op == null || !op.isTextual)
-      return Left(s"'all'의 ${index}번째 줄에 op(문자열)가 없다")
+      return Left(s"$where 에 op(문자열)가 없다")
 
     val opText = op.asText()
-    if (!T001Operators.contains(opText))
-      return Left(
-        s"'all'의 ${index}번째 줄의 op '$opText' 는 T-001이 대조하지 않는다" +
-          s"(T-001은 ${T001Operators.toVector.sorted.mkString(" · ")} 만 — 나머지는 T-002)"
-      )
+    if (!Operator.Names.contains(opText))
+      return Left(s"$where 의 op '$opText' 는 지원하지 않는다(${Operator.Names.mkString(" · ")} 가운데 하나)")
 
-    if (value == null || !value.isValueNode || value.isNull)
-      return Left(s"'all'의 ${index}번째 줄의 value 가 스칼라 값(문자열 · 숫자 · 참거짓)이 아니다")
+    val ref = parseField(field.asText().trim, where) match {
+      case Left(reason) => return Left(reason)
+      case Right(r)     => r
+    }
 
-    val fieldText = field.asText().trim()
-    if (fieldText.contains("."))
-      return Left(
-        s"'all'의 ${index}번째 줄의 field '$fieldText' 는 중첩 경로다 — " +
-          "원본 raw 안쪽 경로는 T-002가 맡는다"
-      )
+    // raw 안쪽 경로는 equal · ip_permission 만 — 나머지를 raw 안에 거는 일은 정하지 않았다(G06a-T-002 제약)
+    if (ref.readsRaw && opText != "equal" && opText != "ip_permission")
+      return Left(s"$where 의 field '${ref.text}' 는 raw 안쪽 경로다 — raw 경로에는 equal · ip_permission 만 쓴다")
+    if (!ref.readsRaw && opText == "ip_permission")
+      return Left(s"$where 의 ip_permission 은 raw 안쪽 경로(예: raw.requestParameters)에만 쓴다")
 
-    Right(ConditionLine(field = fieldText, op = opText, value = scalarText(value)))
+    val operator: Either[String, Operator] = opText match {
+      case "equal"         => scalar(value, where).map(Operator.Equal)
+      case "in"            => scalarList(value, where).map(Operator.In)
+      case "contains"      => text(value, where).map(Operator.Contains)
+      case "prefix"        => text(value, where).map(Operator.Prefix)
+      case "ip_permission" => ipPermission(value, where)
+    }
+    operator.map(ConditionLine(ref, _))
   }
 
-  private def scalarText(node: JsonNode): String =
+  /**
+   * 필드 이름을 읽는다. 정규화 필드는 한 단계다(점이 있으면 안 된다).
+   * `raw.`로 시작하면 원본 안쪽 경로다 — 점으로 나눈 조각이 하나라도 비면 틀린 행이다.
+   */
+  private def parseField(name: String, where: String): Either[String, FieldRef] =
+    if (name.startsWith(RawPrefix)) {
+      val path = name.substring(RawPrefix.length).split("\\.", -1).toVector
+      if (path.exists(_.trim.isEmpty)) Left(s"$where 의 field '$name' 에 빈 경로 조각이 있다")
+      else Right(FieldRef(name, path))
+    } else if (name.contains("."))
+      Left(s"$where 의 field '$name' 는 중첩 경로다 — 정규화 필드는 한 단계이고, 안쪽 경로는 raw. 로만 적는다")
+    else Right(FieldRef(name, Vector.empty))
+
+  private def scalar(value: JsonNode, where: String): Either[String, String] =
+    if (value == null || !value.isValueNode || value.isNull)
+      Left(s"$where 의 value 가 스칼라 값(문자열 · 숫자 · 참거짓)이 아니다")
+    else Right(scalarText(value))
+
+  private def scalarList(value: JsonNode, where: String): Either[String, Vector[String]] = {
+    if (value == null || !value.isArray || value.size() == 0)
+      return Left(s"$where 의 in 은 value 가 스칼라 값 목록(한 개 이상)이어야 한다")
+    val out = Vector.newBuilder[String]
+    val it  = value.elements()
+    while (it.hasNext) {
+      val item = it.next()
+      if (!item.isValueNode || item.isNull) return Left(s"$where 의 in 목록에 스칼라가 아닌 값이 있다")
+      out += scalarText(item)
+    }
+    Right(out.result())
+  }
+
+  private def text(value: JsonNode, where: String): Either[String, String] =
+    if (value == null || !value.isTextual || value.asText().isEmpty)
+      Left(s"$where 의 value 가 빈 문자열이 아닌 문자열이어야 한다")
+    else Right(value.asText())
+
+  private val IpPermissionKeys = Set("cidrs", "ports")
+
+  /** `{"cidrs": ["0.0.0.0/0", "::/0"], "ports": [22, 3389, ...]}` — 둘 다 한 개 이상이어야 한다. */
+  private def ipPermission(value: JsonNode, where: String): Either[String, Operator] = {
+    if (value == null || !value.isObject)
+      return Left(s"""$where 의 ip_permission 은 value 가 {"cidrs": [...], "ports": [...]} 객체여야 한다""")
+    fieldNames(value).find(k => !IpPermissionKeys.contains(k)) match {
+      case Some(extra) => return Left(s"$where 의 ip_permission value 에 모르는 키 '$extra' 가 있다(cidrs · ports 만 쓴다)")
+      case None        => ()
+    }
+
+    val cidrs = value.get("cidrs")
+    if (cidrs == null || !cidrs.isArray || cidrs.size() == 0)
+      return Left(s"$where 의 ip_permission 은 cidrs 가 대역 문자열 목록(한 개 이상)이어야 한다")
+    val cidrOut = Vector.newBuilder[String]
+    val ci      = cidrs.elements()
+    while (ci.hasNext) {
+      val c = ci.next()
+      if (!c.isTextual || c.asText().trim.isEmpty) return Left(s"$where 의 ip_permission cidrs 에 문자열이 아닌 값이 있다")
+      cidrOut += c.asText().trim
+    }
+
+    val ports = value.get("ports")
+    if (ports == null || !ports.isArray || ports.size() == 0)
+      return Left(s"$where 의 ip_permission 은 ports 가 포트 번호 목록(한 개 이상)이어야 한다")
+    val portOut = Vector.newBuilder[Int]
+    val pi      = ports.elements()
+    while (pi.hasNext) {
+      val p = pi.next()
+      if (!p.isIntegralNumber || !p.canConvertToInt || p.asInt() < 0 || p.asInt() > 65535)
+        return Left(s"$where 의 ip_permission ports 에 0~65535 정수가 아닌 값이 있다: $p")
+      portOut += p.asInt()
+    }
+    Right(Operator.IpPermission(cidrOut.result(), portOut.result().distinct.sorted))
+  }
+
+  private def fieldNames(node: JsonNode): Vector[String] = {
+    val it  = node.fieldNames()
+    val out = Vector.newBuilder[String]
+    while (it.hasNext) out += it.next()
+    out.result()
+  }
+
+  /** 스칼라를 문자열로 — 이벤트 쪽(`ConditionEvaluator.scalarText`)과 같은 규칙이어야 equal · in 이 맞는다. */
+  private[detect] def scalarText(node: JsonNode): String =
     if (node.isTextual) node.asText()
     else if (node.isNumber) node.decimalValue().stripTrailingZeros().toPlainString  // 22.0 → "22" (이벤트 값 표기와 맞춘다)
     else node.asText() // true · false

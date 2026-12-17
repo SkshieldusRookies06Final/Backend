@@ -7,9 +7,14 @@ import java.util.Locale
 
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 
+import ConditionEvaluator.Verdict
+
 
 /**
  * 최소 대조기 — 이벤트 하나를 규칙판 전체에 대어 보고, 걸리면 알림 JSON 한 줄을 만든다.
+ *
+ * - 처음 맞은 규칙에서 멈추지 않고 모든 규칙에 대어 본다(멀티 라벨). 알림은 이벤트당 한 건이다.
+ * - 규칙 하나의 판정은 `ConditionEvaluator`(T-002)가 한다.
  */
 object MinimalMatcher {
   // 결과를 담는 값
@@ -37,14 +42,6 @@ object MinimalMatcher {
     urlQuery: Option[String] = None     // 웹 로그일 때만 — 민감 값은 가린 상태
   ) extends Serializable {
     def isAlert: Boolean = matched.nonEmpty
-  }
-
-  sealed trait Verdict extends Serializable
-  object Verdict {
-    case object Matched      extends Verdict
-    case object NotMatched   extends Verdict
-    case object SkippedMissing extends Verdict
-    final case class Failed(reason: String) extends Verdict
   }
 
   private def mapper: ObjectMapper = Holder.mapper
@@ -77,15 +74,17 @@ object MinimalMatcher {
     val notMatched  = Vector.newBuilder[String]
     val filteredOut = Vector.newBuilder[String]
 
+    val view = new ConditionEvaluator.EventView(event)   // raw는 그것을 보는 규칙이 처음 물을 때 한 번만 읽는다
+
     ruleSet.rules.filter(_.engine == "simple").foreach { rule =>
       if (!rule.seesSourceType(sourceType)) filteredOut += rule.id
       else
-        evaluateRule(rule, event) match {
+        ConditionEvaluator.evaluate(rule, view) match {
           case Verdict.Matched =>
             matched += RuleMatch(rule.id, rule.priority, rule.groupBy, groupValue(rule, event))
-          case Verdict.NotMatched     => notMatched += rule.id
-          case Verdict.SkippedMissing => skipped += rule.id
-          case Verdict.Failed(reason) => failed += RuleFailure(rule.id, reason)
+          case Verdict.NotMatched      => notMatched += rule.id
+          case Verdict.Missing(_)      => skipped += rule.id // on_missing 은 T-003
+          case Verdict.Failed(reason)  => failed += RuleFailure(rule.id, reason)
         }
     }
 
@@ -104,21 +103,6 @@ object MinimalMatcher {
         urlQuery = urlQuery
       )
     )
-  }
-
-  /**
-   * 규칙 하나 판정 — equal 한 줄.
-   * 필드 없음 · null → 건너뜀 / 배열 · 객체 → 오류 / 값 전체가 같으면 → 맞음(부분 문자열 아님) / 그 밖 → 안 맞음
-   */
-  def evaluateRule(rule: DetectRule, event: JsonNode): Verdict = {
-    val line = rule.condition.single          // T-001 파서는 한 줄짜리만 통과시킨다
-    val node = event.get(line.field)
-
-    if (node == null || node.isNull) Verdict.SkippedMissing
-    else if (node.isContainerNode)
-      Verdict.Failed(s"필드 '${line.field}' 의 값이 스칼라가 아니다(객체 · 배열)")
-    else if (scalarText(node) == line.value) Verdict.Matched
-    else Verdict.NotMatched
   }
 
   /** 그룹 키 값 — 필드가 없으면 빈 값(팀 결정 D-03). */
@@ -181,13 +165,8 @@ object MinimalMatcher {
     }
 
 
-  /** 스칼라를 문자열로. 숫자는 꼬리 0 · 지수 표기 없이(22.0 → "22") */
-  def scalarText(node: JsonNode): String =
-    if (node == null || node.isNull) ""
-    else if (node.isTextual) node.asText()
-    else if (node.isNumber) node.decimalValue().stripTrailingZeros().toPlainString
-    else if (node.isBoolean) node.asText()
-    else ""
+  /** 스칼라를 문자열로. 숫자는 꼬리 0 · 지수 표기 없이(22.0 → "22") — 평가기와 같은 규칙을 쓴다. */
+  def scalarText(node: JsonNode): String = ConditionEvaluator.scalarText(node)
 
   private def scalarTextOrEmpty(node: JsonNode): String =
     if (node == null || node.isNull || node.isContainerNode) "" else scalarText(node)
