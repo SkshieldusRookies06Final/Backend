@@ -12,8 +12,6 @@ import scala.util.control.NonFatal
 /**
  * `RuleLoader.refresh()`의 결과 — 매 마이크로배치마다 부른다.
  *
- * "읽었다 / 못 읽었지만 직전 것으로 계속한다 / 아직 아무 규칙도 없다" 세 가지만 있으면 되고,
- * 부르는 쪽(DetectJob)은 이 세 갈래로만 갈라진다.
  */
 sealed trait RefreshResult
 
@@ -27,7 +25,7 @@ object RefreshResult {
 final case class LoaderStats(reloads: Long, signatureChanges: Long, unreachableAlarms: Long)
 
 
-final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = AlarmSink.OperationLog) {   // rowSource: 규칙을 어디서 읽을지 / alarms: 경보를 어디로 낼지(기본은 운영 기록)
+final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = AlarmSink.OperationLog) {
 
   @volatile private var active: Option[RuleSet]        = None    // 지금 쓰고 있는 규칙셋 — 불통일 때 여기 있는 것으로 계속한다
   @volatile private var lastSignature: Option[String]  = None    // 직전에 읽은 서명 — 이번 서명과 비교해 "바뀌었나"를 판단

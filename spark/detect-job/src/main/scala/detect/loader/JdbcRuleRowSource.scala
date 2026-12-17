@@ -8,7 +8,7 @@ import java.util.Properties
 import scala.util.control.NonFatal
 
 
-final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {   // settings: 어느 DB에 붙을지 — 주소 · 계정 · 타임아웃을 담은 값
+final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
 
   override def describe: String = settings.describe
 

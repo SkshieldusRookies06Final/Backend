@@ -16,6 +16,7 @@ object SparkSessions {
 
   def create(config: DetectConfig): SparkSession = {
     val os = System.getProperty("os.name", "")
+
     require(
       !os.toLowerCase(Locale.ROOT).startsWith("windows"),
       s"Windows 네이티브 JVM($os)에서는 실행하지 않는다 — WSL2 터미널이나 Docker에서 실행할 것"
@@ -24,9 +25,9 @@ object SparkSessions {
     SparkSession
       .builder()
       .appName("detect-engine")
-      .master(config.master)                          // local[*]이면 이 PC의 코어를 모두 쓴다(클러스터면 마스터 URL)
-      .config("spark.sql.shuffle.partitions", "4")    // 로컬 소량 데이터라 파티션을 적게 — 200개 기본값은 과하다
-      .config("spark.ui.enabled", "false")            // 로컬 실행에 웹 UI는 필요 없다(포트 점유 · 로그 소음 방지)
-      .getOrCreate()                                  // 이미 떠 있는 세션이 있으면 그대로 쓴다
+      .master(config.master)
+      .config("spark.sql.shuffle.partitions", "4")
+      .config("spark.ui.enabled", "false")
+      .getOrCreate()
   }
 }

@@ -10,12 +10,6 @@ import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 
 /**
  * 최소 대조기 — 이벤트 하나를 규칙판 전체에 대어 보고, 걸리면 알림 JSON 한 줄을 만든다.
- *
- * 지키는 것:
- * - 모든 규칙에 대어 본다(처음 맞은 규칙에서 멈추지 않는다 — 멀티 라벨). 알림은 이벤트당 한 건이다.
- * - 한 건 규칙(engine = simple)만 대조한다. 건수 규칙(threshold)은 G-25a 몫이다.
- * - 조건은 equal 한 줄까지다. 그 밖의 연산자 · 여러 줄 AND · raw 경로는 T-002가 맡는다.
- * - 규칙판은 드라이버가 브로드캐스트한 RuleSet으로만 받는다. 여기서 DB에 붙지 않는다.
  */
 object MinimalMatcher {
   // 결과를 담는 값
@@ -24,6 +18,7 @@ object MinimalMatcher {
     extends Serializable
 
   final case class RuleFailure(ruleId: String, reason: String) extends Serializable
+
 
   /**
    * 이벤트 하나의 대조 결과. 걸린 규칙뿐 아니라 나머지 갈래도 남겨 "왜 안 걸렸나"를 되짚을 수 있게 한다.
@@ -55,9 +50,6 @@ object MinimalMatcher {
   private def mapper: ObjectMapper = Holder.mapper
   private object Holder { val mapper: ObjectMapper = new ObjectMapper() }
 
-  // ===========================================================================
-  // ① 이벤트 하나 × 모든 규칙
-  // ===========================================================================
 
   /** 이벤트 JSON을 읽어 모든 규칙에 대어 본다. 읽을 수 없거나 event_id가 없으면 Left(이유). */
   def evaluate(ruleSet: RuleSet, eventJson: String): Either[String, EventEvaluation] = {
@@ -133,9 +125,6 @@ object MinimalMatcher {
   def groupValue(rule: DetectRule, event: JsonNode): String =
     scalarTextOrEmpty(event.get(rule.groupBy))
 
-  // ===========================================================================
-  // ② 알림 한 건(alerts.new 메시지 값)
-  // ===========================================================================
 
   /**
    * 걸린 규칙이 있으면 알림 JSON 한 줄, 없으면 None. 칸은 알림 명세(02-3_Alert.md)를 따른다.
@@ -191,9 +180,6 @@ object MinimalMatcher {
       case Right(ev) => alertJson(ev, ruleSet)
     }
 
-  // ===========================================================================
-  // ③ 값 다루기
-  // ===========================================================================
 
   /** 스칼라를 문자열로. 숫자는 꼬리 0 · 지수 표기 없이(22.0 → "22") */
   def scalarText(node: JsonNode): String =
@@ -219,7 +205,11 @@ object MinimalMatcher {
     "sessionid",
     "email"
   )
-  
+
+  /**
+   * url_query의 민감 파라미터 값만 ***로 가린다. 키는 소문자로 바꾸고 _ · -를 지워 비교한다(access_token = Access-Token).
+   * 키 이름과 맨 앞 ?, 빈 조각은 그대로 둔다. 한계: 퍼센트 인코딩된 키(pass%77ord)는 못 잡는다.
+   */
   def maskUrlQuery(query: String): String = {
     if (query == null || query.isEmpty) return query
     val hasPrefix = query.startsWith("?")

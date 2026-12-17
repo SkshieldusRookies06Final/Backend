@@ -82,7 +82,7 @@ private[detect] object DetectRuleParser {
    * 지금은 `{"all": [ 한 줄 ]}`만 받는다 — 여러 줄 AND · 중첩 경로 · `equal` 외 연산자는 T-002의 몫이라
    * 여기서 미리 받아 두지 않는다(받아 두면 T-002에서 같은 판단을 두 번 하게 된다).
    */
-  def parseCondition(json: String): Either[String, Condition] = {
+  private def parseCondition(json: String): Either[String, Condition] = {
     if (json == null || json.trim.isEmpty) return Left("condition 이 비었다")
 
     val root: JsonNode =

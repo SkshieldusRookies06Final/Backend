@@ -42,7 +42,7 @@ object KafkaIO {
   def write(alerts: DataFrame, bootstrap: String, topic: String): Unit =
     alerts.write
       .format("kafka")
-      .option("kafka.bootstrap.servers", bootstrap)   // 접속할 Kafka 브로커 주소
-      .option("topic", topic)                         // 내보낼 알림 토픽(alerts.new)
+      .option("kafka.bootstrap.servers", bootstrap)
+      .option("topic", topic)
       .save()
 }
