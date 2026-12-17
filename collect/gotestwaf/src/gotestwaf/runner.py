@@ -10,10 +10,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 MAX_REQUESTS_PER_SECOND = 2
 MIN_RUN_INTERVAL_SECONDS = 120
+DEFAULT_SEND_DELAY_MS = 550
+DEFAULT_RANDOM_DELAY_MS = 100
+DEFAULT_WORKERS = 1
 ALLOWED_PURPOSES = frozenset({"dev", "eval", "demo"})
 
 
@@ -29,6 +33,15 @@ class RunConfig:
     purpose: str
     technique: str
     expected_rules: list[str]
+
+
+@dataclass
+class RateLimitConfig:
+    """GoTestWAF 요청 속도 제어 옵션."""
+
+    send_delay_ms: int = DEFAULT_SEND_DELAY_MS
+    random_delay_ms: int = DEFAULT_RANDOM_DELAY_MS
+    workers: int = DEFAULT_WORKERS
 
 
 def _normalize_target_url(url: str) -> str:
@@ -64,3 +77,74 @@ def validate_preconditions(config: RunConfig, allowed_target: str, blocklist_emp
     # 평가용(eval) 실행은 AWS WAF 차단 목록이 비어 있어야만 탐지 성능 평가 오염을 막을 수 있다.
     if purpose == "eval" and not blocklist_empty:
         raise PreconditionError("평가용(eval) 실행 전 WAF 차단 목록이 비어 있어야 합니다.")
+
+
+def validate_rate_limit(
+    rate: RateLimitConfig,
+    max_rps: int = MAX_REQUESTS_PER_SECOND,
+) -> None:
+    """G18-T-002: 최악 지연(randomDelay=0) 기준으로도 초당 최대 요청 수를 넘지 않는지 검증한다."""
+    if rate.workers < 1:
+        raise PreconditionError(f"workers는 1 이상이어야 합니다: {rate.workers}")
+    if rate.send_delay_ms <= 0:
+        raise PreconditionError(f"send_delay_ms는 0보다 커야 합니다: {rate.send_delay_ms}")
+    if rate.random_delay_ms < 0:
+        raise PreconditionError(f"random_delay_ms는 0 이상이어야 합니다: {rate.random_delay_ms}")
+
+    # randomDelay가 0으로 뽑혀도 RPS 상한을 넘지 않도록 send_delay_ms만으로 상한을 계산한다.
+    effective_rps = (rate.workers * 1000) / rate.send_delay_ms
+    if effective_rps > max_rps:
+        raise PreconditionError(
+            f"요청 속도 상한(초당 {max_rps}건)을 초과합니다: "
+            f"workers={rate.workers}, send_delay_ms={rate.send_delay_ms} (예상 {effective_rps:.2f} rps)"
+        )
+
+
+def _to_utc(dt: datetime) -> datetime:
+    """naive datetime을 UTC aware datetime으로 정규화한다."""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def ensure_run_interval(
+    last_finished_at: datetime | None,
+    now: datetime | None = None,
+    min_interval_seconds: int = MIN_RUN_INTERVAL_SECONDS,
+) -> None:
+    """G18-T-002: 이전 시험 종료부터 다음 시작까지 120초 초과 간격을 강제한다."""
+    if last_finished_at is None:
+        return
+    current = _to_utc(now) if now is not None else datetime.now(timezone.utc)
+    elapsed = (current - _to_utc(last_finished_at)).total_seconds()
+    if elapsed <= min_interval_seconds:
+        raise PreconditionError(
+            f"이전 시험 종료 후 {min_interval_seconds}초 초과 대기해야 합니다: 경과 {elapsed:.1f}초"
+        )
+
+
+def build_gotestwaf_args(
+    config: RunConfig,
+    rate: RateLimitConfig | None = None,
+    *,
+    skip_waf_block_check: bool = False,
+) -> list[str]:
+    """G18-T-002: 속도 상한을 검증한 뒤 GoTestWAF 0.5.11 CLI 인자 목록을 조립한다."""
+    effective_rate = rate or RateLimitConfig()
+    validate_rate_limit(effective_rate)
+
+    args = [
+        "--url",
+        config.target_url.strip(),
+        "--sendDelay",
+        str(effective_rate.send_delay_ms),
+        "--randomDelay",
+        str(effective_rate.random_delay_ms),
+        "--workers",
+        str(effective_rate.workers),
+    ]
+    if config.technique.strip():
+        args.extend(["--testSet", config.technique.strip()])
+    if skip_waf_block_check:
+        args.append("--skipWAFBlockCheck")
+    return args
