@@ -9,7 +9,7 @@ import org.apache.spark.sql.{DataFrame, SparkSession}
  *
  * - 읽기(`source`): 정규화된 로그 토픽(`logs.normalized`)을 실시간 스트림으로 열어, 메시지 값(로그 JSON 원문)을
  *   `json` 이라는 한 칸짜리 표로 바꿔 준다. 뒤쪽(`DetectJob`)은 이 `json` 칸만 알면 된다.
- * - 쓰기(`write`): 탐지 결과 표(`key` · `value`)를 알림 토픽(`alerts.new`)으로 내보낸다.
+ * - 쓰기(`write`): `key` · `value` 표를 토픽 하나로 내보낸다 — 탐지 결과는 알림 토픽(`alerts.new`), 평가 오류는 정규화 후 DLQ.
  *
  * 두 함수 모두 토픽에 쓸 뿐, 규칙이나 판정은 모른다(그 일은 `DetectJob` · `MinimalMatcher`가 맡는다).
  * 그래서 Kafka 접속 옵션이 바뀌어도 고칠 곳은 이 파일 하나뿐이다.
@@ -34,10 +34,10 @@ object KafkaIO {
       .selectExpr("CAST(value AS STRING) AS json")                // Kafka 메시지 값(바이트)을 문자열 JSON으로 — 뒤쪽 대조기는 이 칸만 본다
 
   /**
-   * 탐지 결과 표(`key` · `value` 칸)를 Kafka 알림 토픽으로 내보낸다.
+   * `key` · `value` 칸의 표를 Kafka 토픽 하나로 내보낸다(알림 토픽 · DLQ 둘 다 이 함수로 쓴다).
    *
    * `foreachBatch` 안에서 배치 하나(이미 모아 둔 표)에 대고 부르므로 스트리밍 쓰기가 아니라 일반 쓰기(`write`)다.
-   * `key`는 `rule_id|group값`이라 같은 규칙 · 같은 그룹의 알림이 같은 파티션으로 가서 순서가 유지된다.
+   * 알림의 `key`는 `rule_id|group값`이라 같은 규칙 · 같은 그룹의 알림이 같은 파티션에 모인다(쓰는 순서까지 보장하지는 않는다).
    */
   def write(alerts: DataFrame, bootstrap: String, topic: String): Unit =
     alerts.write
