@@ -1,8 +1,10 @@
 package detect.config
 
+import org.apache.spark.sql.streaming.Trigger
+
 import java.util.Locale
-
-
+import scala.collection.mutable.ListBuffer
+import scala.util.Try
 /**
  * 탐지 모델의 실행 설정값을 담아두는 데이터 클래스
  * 자바의 DTO처럼 값만 담는 불변클래스로써 작동
@@ -33,8 +35,7 @@ final case class DetectConfig(
        |  배치당 최대 읽기    : ${maxOffsetsPerTrigger}건 (failOnDataLoss=$failOnDataLoss)
        |  """.stripMargin
 
-  /** 로그 · 예외 문구에 이 설정이 통째로 실려도 비밀번호가 남지 않게 한다.
-   */
+  /** 로그 · 예외 문구에 이 설정이 통째로 실려도 비밀번호가 남지 않게 한다. */
   override def toString: String =
     s"DetectConfig(master=$master, kafkaBootstrap=$kafkaBootstrap, sourceTopic=$sourceTopic, alertTopic=$alertTopic, dlqTopic=$dlqTopic, " +
       s"db=${db.describe}, checkpointDir=$checkpointDir, triggerInterval=$triggerInterval, startingOffsets=$startingOffsets, " +
@@ -43,14 +44,74 @@ final case class DetectConfig(
 }
 
 object DetectConfig {
+
+  private val ValidLogLevels =
+    Set("ALL", "DEBUG", "ERROR", "FATAL", "INFO", "OFF", "TRACE", "WARN")
+
+  /**
+   * 환경 변수로 설정을 만든다. 틀린 값은 모아 두었다가 한 번에 알리고 멈춘다.
+   * (DB를 기다리기 전, 프로세스 시작 직후에 걸러내는 것이 목적이다)
+   */
   def fromEnv(env: Map[String, String] = sys.env): DetectConfig = {
-    def get(key: String, default: String): String = env.get(key).map(_.trim).filter(_.nonEmpty).getOrElse(default)
+    val errors = ListBuffer.empty[String]
+
+    def get(key: String, default: String): String =
+      env.get(key).map(_.trim).filter(_.nonEmpty).getOrElse(default)
 
     def required(key: String): String =
-      env.get(key).map(_.trim).filter(_.nonEmpty).getOrElse(
-        throw new IllegalArgumentException(s"환경 변수 $key 가 없다 — 실행 환경 설정(.env · .env.secrets)을 확인할 것"))
+      env.get(key).map(_.trim).filter(_.nonEmpty).getOrElse {
+        errors += s"$key: 필수 값이 없다"
+        ""   // 자리표시자 — 맨 아래에서 errors를 확인해 던지므로 이 값은 쓰이지 않는다
+      }
 
-    DetectConfig(
+    def getLong(key: String, default: Long, min: Long, max: Long = Long.MaxValue): Long = {
+      val raw = get(key, default.toString)
+      Try(raw.toLong).toOption match {
+        case None =>
+          errors += s"$key: 숫자가 아니다 (받은 값: $raw)"; default
+        case Some(v) if v < min || v > max =>
+          errors += s"$key: $min ~ $max 범위여야 한다 (받은 값: $v)"; default
+        case Some(v) => v
+      }
+    }
+
+    def getBool(key: String, default: Boolean): Boolean =
+      get(key, default.toString).toLowerCase(Locale.ROOT) match {
+        case "true"  => true
+        case "false" => false
+        case other   => errors += s"$key: true 또는 false여야 한다 (받은 값: $other)"; default
+      }
+
+    def getOneOf(key: String, default: String, allowed: Set[String],
+                 normalize: String => String = identity): String = {
+      val v = normalize(get(key, default))
+      if (allowed.contains(v)) v
+      else {
+        errors += s"$key: ${allowed.toSeq.sorted.mkString(", ")} 중 하나여야 한다 (받은 값: $v)"
+        default
+      }
+    }
+
+    def getStartingOffsets(key: String, default: String): String = {
+      val v     = get(key, default)
+      val lower = v.toLowerCase(Locale.ROOT)
+      if (lower == "earliest" || lower == "latest") lower
+      else if (v.startsWith("{")) v   // 파티션별 오프셋을 지정하는 JSON
+      else {
+        errors += s"$key: earliest, latest 또는 JSON({...})이어야 한다 (받은 값: $v)"
+        default
+      }
+    }
+
+    def getTrigger(key: String, default: String): String = {
+      val v = get(key, default)
+      if (Try(Trigger.ProcessingTime(v)).isFailure) {
+        errors += s"""$key: "5 seconds" 같은 형식이어야 한다 (받은 값: $v)"""
+        default
+      } else v
+    }
+
+    val config = DetectConfig(
       master = get("DETECT_SPARK_MASTER", "local[*]"),
       kafkaBootstrap = get("DETECT_KAFKA_BOOTSTRAP", "localhost:9092"),
       sourceTopic = get("DETECT_SOURCE_TOPIC", "logs.normalized"),
@@ -59,16 +120,22 @@ object DetectConfig {
       db = DbSettings(
         url = get("DETECT_DB_URL", "jdbc:postgresql://localhost:5432/zerolog"),
         user = get("DETECT_DB_USER", "detect_job"),
-        password = required("DETECT_DB_PASSWORD"), 
-        connectTimeoutSeconds = get("DETECT_DB_TIMEOUT_SECONDS", "5").toInt
+        password = required("DETECT_DB_PASSWORD"),
+        connectTimeoutSeconds = getLong("DETECT_DB_TIMEOUT_SECONDS", 5, 1, 300).toInt
       ),
-      checkpointDir = get("DETECT_CHECKPOINT", s"${sys.props("user.home")}/.detect-job/checkpoint"), 
-      triggerInterval = get("DETECT_TRIGGER", "5 seconds"),
-      startingOffsets = get("DETECT_STARTING_OFFSETS", "earliest"),
-      ruleWaitMillis = get("DETECT_RULE_WAIT_SECONDS", "60").toLong * 1000L,
-      logLevel = get("DETECT_LOG_LEVEL", "WARN").toUpperCase(Locale.ROOT),
-      maxOffsetsPerTrigger = get("DETECT_MAX_OFFSETS_PER_TRIGGER", "10000").toLong,
-      failOnDataLoss = get("DETECT_FAIL_ON_DATA_LOSS", "true").toBoolean
+      checkpointDir = get("DETECT_CHECKPOINT", s"${sys.props("user.home")}/.detect-job/checkpoint"),
+      triggerInterval = getTrigger("DETECT_TRIGGER", "5 seconds"),
+      startingOffsets = getStartingOffsets("DETECT_STARTING_OFFSETS", "earliest"),
+      ruleWaitMillis = getLong("DETECT_RULE_WAIT_SECONDS", 60, 1, 3600) * 1000L,
+      logLevel = getOneOf("DETECT_LOG_LEVEL", "WARN", ValidLogLevels, _.toUpperCase(Locale.ROOT)),
+      maxOffsetsPerTrigger = getLong("DETECT_MAX_OFFSETS_PER_TRIGGER", 10000, 1),
+      failOnDataLoss = getBool("DETECT_FAIL_ON_DATA_LOSS", true)
     )
+
+    if (errors.nonEmpty)
+      throw new IllegalArgumentException(
+        "설정 오류 " + errors.size + "건:\n" + errors.map("  - " + _).mkString("\n"))
+
+    config
   }
 }
