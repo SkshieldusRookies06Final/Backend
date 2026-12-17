@@ -1,0 +1,22 @@
+# 알림 서비스 설정. 비밀 값(ALERT_DB_PASSWORD)은 .env.secrets에서 온다.
+server:
+  port: ${ALERT_PORT:8080}
+
+spring:
+  application:
+    name: alert-service
+  datasource:
+    # DB 계정 alert_service(G-01 10_service_accounts.sh가 만든다)
+    url: ${ALERT_DB_URL:jdbc:postgresql://localhost:5432/zerolog}
+    username: ${ALERT_DB_USER:alert_service}
+    password: ${ALERT_DB_PASSWORD:}
+    hikari:
+      connection-timeout: 2000
+      # PostgreSQL이 아직 없어도 서비스는 뜬다
+      initialization-fail-timeout: -1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
