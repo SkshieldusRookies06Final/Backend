@@ -1,7 +1,10 @@
 import json
 import time
 import pytest 
+import os
+import subprocess
 
+from pathlib import Path
 from uuid import uuid4
 from confluent_kafka import Consumer, Producer, TopicPartition
 
@@ -12,16 +15,81 @@ NORMALIZED_TOPIC = "logs.normalized"
 
 WAIT_LIMIT_SECONDS = 60    # 정규화 결과를 기다리는 최대 시간
 
+BACKEND_REPO = Path(__file__).resolve().parents[3]
+DOCS_REPO = Path(os.environ.get("DOCS_REPO", BACKEND_REPO.parent / "document"))    # 문서 레포 위치
+
 
 # 이번 시험의 원본을 찾을 수 있도록 eventID에 실행마다 다른 값을 넣음
 def make_raw_log(run_id, source_ip):
     record = {
         "eventID": run_id,
+        "eventTime": "2026-12-17T00:00:00Z",
         "eventName": "ListRoles",
         "eventSource": "iam.amazonaws.com",
         "sourceIPAddress": source_ip,
     }
     return json.dumps(record).encode("utf-8")
+
+# 기록 모양 다섯 가지를 20건씩 만들고, 명세대로 나와야 할 값을 같이 적어 둠
+def make_cloudtrail_samples(run_id):
+    arn = "arn:aws:iam::123456789012:user/kim"
+    role = "arn:aws:sts::123456789012:assumed-role/app/i-0abc"
+
+    # (원본에서 달라지는 부분, 정규화 결과에서 확인할 값)
+    shapes = [
+        # IAM 사용자의 성공한 호출
+        ({"eventName": "ListRoles", "eventSource": "iam.amazonaws.com",
+          "sourceIPAddress": "192.0.2.10",
+          "userIdentity": {"type": "IAMUser", "arn": arn, "accountId": "123456789012", "userName": "kim"}},
+         {"user": arn, "user_type": "IAMUser", "cloud_account": "123456789012", "action": "success",
+          "message": f"ListRoles · {arn} · 192.0.2.10 · success"}),
+        # errorCode 없이 실패한 콘솔 로그인. arn이 없어 userName을 씀
+        ({"eventName": "ConsoleLogin", "eventSource": "signin.amazonaws.com",
+          "sourceIPAddress": "203.0.113.7", "errorMessage": "Failed authentication",
+          "responseElements": {"ConsoleLogin": "Failure"},
+          "userIdentity": {"type": "IAMUser", "accountId": "123456789012", "userName": "kim"}},
+         {"user": "kim", "user_type": "IAMUser", "cloud_account": "123456789012", "action": "failure",
+          "message": "ConsoleLogin · kim · 203.0.113.7 · failure"}),
+        # AWS 서비스가 스스로 한 일. arn과 계정이 없고 invokedBy만 있음
+        ({"eventName": "AssumeRole", "eventSource": "sts.amazonaws.com",
+          "sourceIPAddress": "ec2.amazonaws.com",
+          "userIdentity": {"type": "AWSService", "invokedBy": "ec2.amazonaws.com"}},
+         {"user": "ec2.amazonaws.com", "user_type": "AWSService", "cloud_account": None, "action": "success",
+          "message": "AssumeRole · ec2.amazonaws.com · ec2.amazonaws.com · success"}),
+        # 권한이 없어 실패한 호출. 오류 코드가 message의 괄호에 들어감
+        ({"eventName": "RunInstances", "eventSource": "ec2.amazonaws.com",
+          "sourceIPAddress": "198.51.100.20", "errorCode": "AccessDenied",
+          "userIdentity": {"type": "AssumedRole", "arn": role, "accountId": "123456789012"}},
+         {"user": role, "user_type": "AssumedRole", "cloud_account": "123456789012", "action": "failure",
+          "message": f"RunInstances · {role} · 198.51.100.20 · failure(AccessDenied)"}),
+        # 익명 접근. 계정이 숫자 12자리가 아니라 비움
+        ({"eventName": "GetObject", "eventSource": "s3.amazonaws.com",
+          "sourceIPAddress": "192.0.2.30",
+          "userIdentity": {"type": "AWSAccount", "principalId": "anonymous", "accountId": "ANONYMOUS_PRINCIPAL"}},
+         {"user": "anonymous", "user_type": "AWSAccount", "cloud_account": None, "action": "success",
+          "message": "GetObject · anonymous · 192.0.2.30 · success"}),
+    ]
+
+    samples = []
+    for number in range(100):
+        shape, checks = shapes[number % len(shapes)]
+        event_time = f"2026-12-17T00:{number // 60:02d}:{number % 60:02d}Z"    # 건마다 시각을 다르게 함
+        record = {"eventID": run_id, "eventTime": event_time, "awsRegion": "ap-northeast-2", **shape}
+        raw = json.dumps(record).encode("utf-8")
+
+        expected = {
+            **checks,
+            "@timestamp": event_time,
+            "event_count": 1,
+            "source_type": "cloudtrail",
+            "host": record["eventSource"],
+            "event_name": record["eventName"],
+            "src_ip": record["sourceIPAddress"],
+            "cloud_region": "ap-northeast-2",
+        }
+        samples.append((raw, expected))
+
+    return samples
 
 # 같은 원본 바이트를 지정한 횟수만큼 보내고 Kafka의 전송 결과를 확인
 def send_raw_log(producer, raw, count):
@@ -139,5 +207,52 @@ def test_collect_non_ip_source_kept_as_string():
 
     finally:
         consumer.close()
+
+    pytest.xfail("정규화 전 DLQ 토픽이 없어 DLQ 0건 조건을 확인할 수 없음")
+
+# 정규화 결과를 문서 레포의 공통 검사(check-events.mjs)로 확인
+def check_event_schema(events):
+    # cmd에서 node check-events.mjs...를 치는 것과 동일
+    result = subprocess.run(
+        ["node", str(DOCS_REPO / "seams/check-events.mjs"),
+         str(BACKEND_REPO / "seams/event-schema.json"), "-", "--min", str(len(events))],
+        input="\n".join(json.dumps(event) for event in events),    # 한 줄에 이벤트 하나
+        capture_output=True, text=True, encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+# CloudTrail 견본 100건이 명세의 필드 규칙대로 정규화되고 공통 검사를 통과하는지 확인
+def test_collect_cloudtrail_sample_normalizes():
+    run_id = uuid4().hex
+    samples = make_cloudtrail_samples(run_id)
+
+    producer = Producer({"bootstrap.servers": KAFKA})
+    consumer = Consumer({
+        "bootstrap.servers": KAFKA,
+        "group.id": f"test-normalize-{run_id}",
+        "enable.auto.commit": False,
+        "allow.auto.create.topics": False,
+    })
+
+    try:
+        consumer.assign(normalized_end_offsets(consumer))
+        for raw, _ in samples:  # sample에서 raw만 사용 예정
+            send_raw_log(producer, raw, 1)
+        # eventId가 이번 run_id인 결과를 100건 모음
+        events = read_normalized_events(consumer, run_id, len(samples))
+
+    finally:
+        consumer.close()
+
+    # 나온 순서와 상관없이 원본으로 짝을 찾음
+    events_by_raw = {event["raw"]: event for event in events}
+    assert len(events_by_raw) == len(samples)    # 빠지거나 겹친 원본이 없는지 확인
+
+    for raw, expected in samples:
+        event = events_by_raw[raw.decode("utf-8")]
+        actual = {field: event.get(field) for field in expected}
+        assert actual == expected    # 명세대로 나와야 할 값과 비교
+
+    check_event_schema(events)
 
     pytest.xfail("정규화 전 DLQ 토픽이 없어 DLQ 0건 조건을 확인할 수 없음")

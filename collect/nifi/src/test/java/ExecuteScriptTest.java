@@ -38,7 +38,7 @@ class ExecuteScriptTest {
 
         // 마지막 줄의 역슬래시로 원본 끝에 줄바꿈이 붙지 않게 함
         String raw = """
-                {"eventName":"ListRoles"}\
+                {"eventTime":"2026-12-17T00:00:00Z","eventName":"ListRoles"}\
                 """;
 
         // Kafka의 logs.raw.trail 토픽에서 원본 한 건을 읽어 온 상황을 흉내냄
@@ -76,7 +76,7 @@ class ExecuteScriptTest {
         // \t와 \s로 탭과 줄 끝의 공백을 원본에 포함
         String raw = """
                 {
-                \t"eventName": "ListRoles", "message": "한글 테스트"\s
+                \t"eventTime": "2026-12-17T00:00:00Z", "eventName": "ListRoles", "message": "한글 테스트"\s
                 }\
                 """;
 
