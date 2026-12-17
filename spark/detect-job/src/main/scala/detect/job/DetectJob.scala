@@ -8,18 +8,17 @@ import detect.runtime.{KafkaIO, RuleBroadcaster, SparkSessions}
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions.{col, concat_ws, get_json_object, lit, struct, to_json, udf}
 import org.apache.spark.sql.streaming.Trigger
+
 /**
  * 규칙은 일정 시간마다가 아니라 **매 마이크로배치마다** 다시 로드한다.
  * 다만 브로드캐스트(executor로 규칙을 내려보내는 일)는 **서명이 바뀌었을 때만** 한다.
  * 여기서 서명이란, DB 규칙 행을 다 읽어 id순으로 정리해서 만든 SHA-256 해시다.
  */
 object DetectJob {
-  /** `key` · `value` 표를 어딘가에 쓰는 함수. 실행할 때는 Kafka, 테스트에서는 메모리다. */
+  /** 데이터 형태 지정 */
   type AlertWrite = (DataFrame, Long) => Unit
-  /** DLQ에 쓰는 함수 — 모양은 `AlertWrite`와 같고, 어디로 가는지 이름으로 드러낸다. */
   type DlqWrite = (DataFrame, Long) => Unit
 
-  /** 정규화 후 DLQ 메시지의 단계 · 사유 코드(02-2 「처리 실패 메시지 — DLQ」). */
   val DlqStage: String      = "detect"
   val RuleErrorCode: String = "RULE_ERROR"
 

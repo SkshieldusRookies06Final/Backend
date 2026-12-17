@@ -2,6 +2,18 @@ package detect.model
 
 import java.time.Instant
 
+/** 탐지룰의 기본 형태
+ * @param id
+ * @param name
+ * @param engine
+ * @param sourceTypes
+ * @param condition
+ * @param onMissing ---------------------- 조건의 필드가 점검해야하는 조건에 없을 때 어떻게 할지 — 지금은 `skip`(걸리지 않은 것으로 본다)
+ * @param priority ----------------------- 위험 등급 — P1 · P2 · P3. 알림의 우선순위와 대표 규칙 정렬에 쓰인다
+ * @param groupBy ------------------------ 그룹 키로 삼을 이벤트 필드 이름 — 같은 값끼리 묶어 볼 때 쓴다
+ * @param description -------------------- 설명 — 비어 있을 수 있어 Option(없으면 None)
+ * @param updatedAt ---------------------- DB에서 마지막으로 고친 시각 — 서명에 들어가 수정 여부를 잡아낸다
+ */
 final case class DetectRule(
     id: String,                            // 규칙 번호 — `R-` + 숫자 세 자리(예: `R-002`). 알림의 rule_id가 된다
     name: String,                          // 사람이 알아보기 위한 규칙 이름(대조에는 쓰지 않는다)
