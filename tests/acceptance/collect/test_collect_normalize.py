@@ -221,6 +221,11 @@ def check_event_schema(events):
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
+    # 값이 없는 필드도 빠지지 않고 null로 나오는지 확인
+    schema = json.loads((BACKEND_REPO / "seams/event-schema.json").read_text(encoding="utf-8"))
+    for event in events:
+        assert set(event) == set(schema["fields"])    # 필드 이름 24개가 스키마와 같은지 비교
+
 # CloudTrail 견본 100건이 명세의 필드 규칙대로 정규화되고 공통 검사를 통과하는지 확인
 def test_collect_cloudtrail_sample_normalizes():
     run_id = uuid4().hex
