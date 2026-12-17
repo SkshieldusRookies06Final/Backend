@@ -9,7 +9,7 @@
     "versionCount" : 0
   },
   "flowContents" : {
-    "comments" : "",
+    "comments" : "CloudTrail 원본을 읽어 공통 이벤트 필드로 변환하고 Kafka 정규화 토픽에 발행한다.",
     "componentType" : "PROCESS_GROUP",
     "connections" : [ {
       "backPressureDataSizeThreshold" : "1 GB",
@@ -29,12 +29,12 @@
       "labelIndex" : 0,
       "loadBalanceCompression" : "DO_NOT_COMPRESS",
       "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
-      "name" : "",
+      "name" : "failed to get keys or mismatched",
       "partitioningAttribute" : "",
       "prioritizers" : [ ],
       "selectedRelationships" : [ "failure", "unmatched" ],
       "source" : {
-        "comments" : "",
+        "comments" : "정규화된 src_ip와 host를 FlowFile 속성으로 추출한다. 두 값은 Kafka 메시지 키 선택에 쓰인다.",
         "groupId" : "flow-contents-group",
         "id" : "5ef304b5-604e-3d0c-8999-64c431685983",
         "name" : "EvaluateJsonPath",
@@ -47,7 +47,7 @@
       "bends" : [ ],
       "componentType" : "CONNECTION",
       "destination" : {
-        "comments" : "",
+        "comments" : "CloudTrail 원본 필드를 공통 이벤트 필드로 옮긴다. 원본 로그와 이벤트 식별자는 유지한다.",
         "groupId" : "flow-contents-group",
         "id" : "48e452eb-4894-3239-ba24-f40504aed569",
         "name" : "JoltTransformJSON",
@@ -59,12 +59,12 @@
       "labelIndex" : 0,
       "loadBalanceCompression" : "DO_NOT_COMPRESS",
       "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
-      "name" : "",
+      "name" : "raw log with eventId",
       "partitioningAttribute" : "",
       "prioritizers" : [ ],
       "selectedRelationships" : [ "success" ],
       "source" : {
-        "comments" : "",
+        "comments" : "원본 바이트로 이벤트 식별자(eventId)를 계산하고, 원본 로그와 파싱한 JSON을 다음 단계에 전달한다.",
         "groupId" : "flow-contents-group",
         "id" : "cb6fdb0e-7f25-340c-8ebd-775f9125d6a5",
         "name" : "ExecuteScript",
@@ -89,12 +89,12 @@
       "labelIndex" : 0,
       "loadBalanceCompression" : "DO_NOT_COMPRESS",
       "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
-      "name" : "",
+      "name" : "failed to process script",
       "partitioningAttribute" : "",
       "prioritizers" : [ ],
       "selectedRelationships" : [ "failure" ],
       "source" : {
-        "comments" : "",
+        "comments" : "원본 바이트로 이벤트 식별자(eventId)를 계산하고, 원본 로그와 파싱한 JSON을 다음 단계에 전달한다.",
         "groupId" : "flow-contents-group",
         "id" : "cb6fdb0e-7f25-340c-8ebd-775f9125d6a5",
         "name" : "ExecuteScript",
@@ -109,6 +109,36 @@
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
+        "id" : "7de3ba71-b2f5-4d25-a17c-67f8066b9aec",
+        "name" : "Funnel",
+        "type" : "FUNNEL"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "23a19aa8-2c8e-49dc-a44e-74ca43b1f82c",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "failed to add ingestion timestamp",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "정규화 토픽에 발행하기 직전의 UTC 시각을 ingested_at에 기록한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "3e361391-6495-3eaf-9d3a-69a998a1994b",
+        "name" : "Set ingested_at",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 13
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화된 src_ip와 host를 FlowFile 속성으로 추출한다. 두 값은 Kafka 메시지 키 선택에 쓰인다.",
+        "groupId" : "flow-contents-group",
         "id" : "5ef304b5-604e-3d0c-8999-64c431685983",
         "name" : "EvaluateJsonPath",
         "type" : "PROCESSOR"
@@ -119,12 +149,12 @@
       "labelIndex" : 0,
       "loadBalanceCompression" : "DO_NOT_COMPRESS",
       "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
-      "name" : "",
+      "name" : "normalized fields",
       "partitioningAttribute" : "",
       "prioritizers" : [ ],
       "selectedRelationships" : [ "success" ],
       "source" : {
-        "comments" : "",
+        "comments" : "CloudTrail 원본 필드를 공통 이벤트 필드로 옮긴다. 원본 로그와 이벤트 식별자는 유지한다.",
         "groupId" : "flow-contents-group",
         "id" : "48e452eb-4894-3239-ba24-f40504aed569",
         "name" : "JoltTransformJSON",
@@ -136,14 +166,14 @@
       "backPressureObjectThreshold" : 10000,
       "bends" : [ {
         "x" : 992.0,
-        "y" : 512.0
+        "y" : 712.0
       }, {
         "x" : 992.0,
-        "y" : 560.0
+        "y" : 760.0
       } ],
       "componentType" : "CONNECTION",
       "destination" : {
-        "comments" : "",
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
         "groupId" : "flow-contents-group",
         "id" : "87954a6b-63dd-3985-ba1a-fdb50292e7c7",
         "name" : "PublishKafka",
@@ -155,12 +185,12 @@
       "labelIndex" : 1,
       "loadBalanceCompression" : "DO_NOT_COMPRESS",
       "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
-      "name" : "",
+      "name" : "retry to publish Kafka",
       "partitioningAttribute" : "",
       "prioritizers" : [ ],
       "selectedRelationships" : [ "failure" ],
       "source" : {
-        "comments" : "",
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
         "groupId" : "flow-contents-group",
         "id" : "87954a6b-63dd-3985-ba1a-fdb50292e7c7",
         "name" : "PublishKafka",
@@ -173,7 +203,7 @@
       "bends" : [ ],
       "componentType" : "CONNECTION",
       "destination" : {
-        "comments" : "",
+        "comments" : "원본 바이트로 이벤트 식별자(eventId)를 계산하고, 원본 로그와 파싱한 JSON을 다음 단계에 전달한다.",
         "groupId" : "flow-contents-group",
         "id" : "cb6fdb0e-7f25-340c-8ebd-775f9125d6a5",
         "name" : "ExecuteScript",
@@ -185,12 +215,12 @@
       "labelIndex" : 0,
       "loadBalanceCompression" : "DO_NOT_COMPRESS",
       "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
-      "name" : "",
+      "name" : "raw log",
       "partitioningAttribute" : "",
       "prioritizers" : [ ],
       "selectedRelationships" : [ "success" ],
       "source" : {
-        "comments" : "",
+        "comments" : "logs.raw.trail에서 CloudTrail 원본을 읽는다. \n읽은 토픽 이름은 로그 소스를 판별할 때 사용한다.",
         "groupId" : "flow-contents-group",
         "id" : "924c0a86-93aa-3611-b595-c40508a1d431",
         "name" : "ConsumeKafka",
@@ -215,12 +245,12 @@
       "labelIndex" : 0,
       "loadBalanceCompression" : "DO_NOT_COMPRESS",
       "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
-      "name" : "",
+      "name" : "failed to transform fields",
       "partitioningAttribute" : "",
       "prioritizers" : [ ],
       "selectedRelationships" : [ "failure" ],
       "source" : {
-        "comments" : "",
+        "comments" : "CloudTrail 원본 필드를 공통 이벤트 필드로 옮긴다. 원본 로그와 이벤트 식별자는 유지한다.",
         "groupId" : "flow-contents-group",
         "id" : "48e452eb-4894-3239-ba24-f40504aed569",
         "name" : "JoltTransformJSON",
@@ -233,10 +263,10 @@
       "bends" : [ ],
       "componentType" : "CONNECTION",
       "destination" : {
-        "comments" : "",
+        "comments" : "정규화 토픽에 발행하기 직전의 UTC 시각을 ingested_at에 기록한다.",
         "groupId" : "flow-contents-group",
-        "id" : "87954a6b-63dd-3985-ba1a-fdb50292e7c7",
-        "name" : "PublishKafka",
+        "id" : "3e361391-6495-3eaf-9d3a-69a998a1994b",
+        "name" : "Set ingested_at",
         "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
@@ -245,18 +275,48 @@
       "labelIndex" : 0,
       "loadBalanceCompression" : "DO_NOT_COMPRESS",
       "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
-      "name" : "",
+      "name" : "events with Kafka message keys",
       "partitioningAttribute" : "",
       "prioritizers" : [ ],
       "selectedRelationships" : [ "matched" ],
       "source" : {
-        "comments" : "",
+        "comments" : "정규화된 src_ip와 host를 FlowFile 속성으로 추출한다. 두 값은 Kafka 메시지 키 선택에 쓰인다.",
         "groupId" : "flow-contents-group",
         "id" : "5ef304b5-604e-3d0c-8999-64c431685983",
         "name" : "EvaluateJsonPath",
         "type" : "PROCESSOR"
       },
       "zIndex" : 10
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "87954a6b-63dd-3985-ba1a-fdb50292e7c7",
+        "name" : "PublishKafka",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "feb678cb-d95e-4b98-b844-bd12aed03b73",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "events with ingestion timestamp",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "정규화 토픽에 발행하기 직전의 UTC 시각을 ingested_at에 기록한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "3e361391-6495-3eaf-9d3a-69a998a1994b",
+        "name" : "Set ingested_at",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 12
     } ],
     "controllerServices" : [ {
       "bulletinLevel" : "WARN",
@@ -265,7 +325,7 @@
         "group" : "org.apache.nifi",
         "version" : "2.13.0"
       },
-      "comments" : "",
+      "comments" : "ConsumeKafka와 PublishKafka가 사용하는 Kafka 연결이다. \n접속 주소와 보안 방식은 collect 매개변수로 지정한다.",
       "componentType" : "CONTROLLER_SERVICE",
       "controllerServiceApis" : [ {
         "bundle" : {
@@ -417,6 +477,14 @@
     "funnels" : [ {
       "componentType" : "FUNNEL",
       "groupIdentifier" : "flow-contents-group",
+      "identifier" : "7de3ba71-b2f5-4d25-a17c-67f8066b9aec",
+      "position" : {
+        "x" : 1152.0,
+        "y" : 512.0
+      }
+    }, {
+      "componentType" : "FUNNEL",
+      "groupIdentifier" : "flow-contents-group",
       "identifier" : "9f80def1-3081-385a-8b50-07844162595b",
       "position" : {
         "x" : 1152.0,
@@ -456,11 +524,92 @@
       "backoffMechanism" : "PENALIZE_FLOWFILE",
       "bulletinLevel" : "WARN",
       "bundle" : {
+        "artifact" : "nifi-scripting-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "정규화 토픽에 발행하기 직전의 UTC 시각을 ingested_at에 기록한다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "3e361391-6495-3eaf-9d3a-69a998a1994b",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "Set ingested_at",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 520.0,
+        "y" : 472.0
+      },
+      "properties" : {
+        "Script Engine" : "Groovy",
+        "Script Body" : "import groovy.json.JsonException\nimport groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport java.nio.charset.StandardCharsets\nimport java.time.Instant\nimport java.time.format.DateTimeParseException\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// 정규화된 JSON 본문을 읽음\ndef event\ntry {\n    event = session.read(flowFile).withCloseable { input ->\n        new JsonSlurper().parse(input, StandardCharsets.UTF_8.name())\n    }\n} catch (JsonException ignored) {\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\n// JSON 객체를 읽은 경우에만 필드를 추가함\nif (!(event instanceof Map)) {\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\n// 발행 직전의 UTC 시각을 추가함\nevent['ingested_at'] = Instant.now().toString()\n\n// 매개변수로 받은 이벤트 스키마를 읽음\ndef schema = new JsonSlurper().parseText(\n    eventSchemaJson.evaluateAttributeExpressions(flowFile).getValue()\n)\n\n// 스키마에서 필수로 정한 필드 중 값이 비어 있는 첫 번째 필드를 찾음\ndef missingField = schema.fields.find { field, rule ->\n    def value = event[field]\n    rule.required == true && (value == null || (value instanceof String && value.isEmpty()))\n}\n\nif (missingField != null) {\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'MISSING_REQUIRED')\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.field', missingField.key.toString())\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\n// 스키마의 type별 검사\ndef typeChecks = [\n    string: { value -> value instanceof String },\n    integer: { value ->\n        value instanceof Number && new BigDecimal(value.toString()).stripTrailingZeros().scale() <= 0\n    },\n    array: { value -> value instanceof List }\n]\n\n// 공통 검사(check-events.mjs)와 같은 IP 모양\ndef ipv4 = /(25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}/\ndef ipv6 = /[0-9a-fA-F:]+:[0-9a-fA-F:.]*/\n\n// 스키마의 format별 검사\ndef formatChecks = [\n    'date-time': { value ->\n        try {\n            Instant.parse(value)\n            value.endsWith('Z')    // UTC로 적힌 시각만 인정함\n        } catch (DateTimeParseException ignored) {\n            false\n        }\n    },\n    ip: { value -> value ==~ ipv4 || value ==~ ipv6 }\n]\n\n// 타입 · 허용값 · 범위 · 형식이 맞지 않는 첫 번째 필드를 찾음\ndef invalidField = schema.fields.find { field, rule ->\n    def value = event[field]\n    // 빈 선택 필드는 허용하고, 빈 필수 필드는 앞에서 검사함\n    if (value == null || (value instanceof String && value.isEmpty())) return false\n\n    def checkType = typeChecks[rule.type]\n    def invalidType = checkType == null || !checkType.call(value)\n    def invalidEnum = rule.enum != null && !rule.enum.contains(value)\n\n    // 숫자이고 스키마에 min · max가 있을 때만 범위를 봄\n    def invalidRange = value instanceof Number &&\n            ((rule.min != null && value < rule.min) || (rule.max != null && value > rule.max))\n\n    // 타입이 맞고 스키마에 format이 있을 때만 형식을 봄\n    def checkFormat = formatChecks[rule.format]\n    def invalidFormat = !invalidType && rule.format != null &&\n            (checkFormat == null || !checkFormat.call(value))\n\n    invalidType || invalidEnum || invalidRange || invalidFormat\n}\n\n// 스키마가 추가 필드를 막아 두었으면 등록되지 않은 첫 번째 필드를 찾음\ndef unknownField = schema.additional == false ?\n        event.keySet().find { field -> !schema.fields.containsKey(field) } : null\n\nif (unknownField != null) {\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'INVALID_VALUE')\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.field', unknownField.toString())\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\nif (invalidField != null) {\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'INVALID_VALUE')\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.field', invalidField.key.toString())\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\n// 검사를 통과한 본문을 다시 써서 발행 단계로 넘김\nbyte[] content = JsonOutput.toJson(event).getBytes(StandardCharsets.UTF_8)\nflowFile = session.write(flowFile, { output -> output.write(content) } as OutputStreamCallback)\nsession.transfer(flowFile, REL_SUCCESS)",
+        "eventSchemaJson" : "#{EVENT_SCHEMA_JSON}"
+      },
+      "propertyDescriptors" : {
+        "Script File" : {
+          "displayName" : "Script File",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script File",
+          "resourceDefinition" : {
+            "cardinality" : "SINGLE",
+            "resourceTypes" : [ "FILE" ]
+          },
+          "sensitive" : false
+        },
+        "Script Engine" : {
+          "displayName" : "Script Engine",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Engine",
+          "sensitive" : false
+        },
+        "Script Body" : {
+          "displayName" : "Script Body",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Body",
+          "sensitive" : false
+        },
+        "eventSchemaJson" : {
+          "displayName" : "eventSchemaJson",
+          "dynamic" : true,
+          "identifiesControllerService" : false,
+          "name" : "eventSchemaJson",
+          "sensitive" : false
+        },
+        "Module Directory" : {
+          "displayName" : "Module Directory",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Module Directory",
+          "resourceDefinition" : {
+            "cardinality" : "MULTIPLE",
+            "resourceTypes" : [ "DIRECTORY", "FILE" ]
+          },
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.script.ExecuteScript",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
         "artifact" : "nifi-jolt-nar",
         "group" : "org.apache.nifi",
         "version" : "2.13.0"
       },
-      "comments" : "",
+      "comments" : "CloudTrail 원본 필드를 공통 이벤트 필드로 옮긴다. 원본 로그와 이벤트 식별자는 유지한다.",
       "componentType" : "PROCESSOR",
       "concurrentlySchedulableTaskCount" : 1,
       "executionNode" : "ALL",
@@ -480,7 +629,7 @@
         "Transform Cache Size" : "1",
         "Retain Unicode Escape Sequences" : "false",
         "Pretty Print" : "false",
-        "Jolt Specification" : "[\n  {\n    \"operation\": \"shift\",\n    \"spec\": {\n      \"event_id\": \"event_id\",\n      \"source_type\": \"source_type\",\n      \"raw\": \"raw\",\n      \"record\": {\n        \"sourceIPAddress\": \"src_ip\",\n        \"eventSource\": \"host\"\n      }\n    }\n  }\n]"
+        "Jolt Specification" : "[\n  {\n    \"operation\": \"shift\",\n    \"spec\": {\n      \"event_id\": \"event_id\",\n      \"source_type\": \"source_type\",\n      \"raw\": \"raw\",\n      \"cloud_account\": \"cloud_account\",\n      \"user\": \"user\",\n      \"action\": \"action\",\n      \"message\": \"message\",\n      \"record\": {\n  \"sourceIPAddress\": \"src_ip\",\n  \"eventSource\": \"host\",\n  \"eventName\": \"event_name\",\n  \"eventTime\": \"\\\\@timestamp\",\n  \"awsRegion\": \"cloud_region\",\n  \"userIdentity\": {\n    \"type\": \"user_type\"\n  }\n}\n    }\n},\n  {\n    \"operation\": \"default\",\n    \"spec\": {\n      \"event_count\": 1\n    }\n  }\n]"
       },
       "propertyDescriptors" : {
         "JSON Source" : {
@@ -580,7 +729,7 @@
         "group" : "org.apache.nifi",
         "version" : "2.13.0"
       },
-      "comments" : "",
+      "comments" : "정규화된 src_ip와 host를 FlowFile 속성으로 추출한다. 두 값은 Kafka 메시지 키 선택에 쓰인다.",
       "componentType" : "PROCESSOR",
       "concurrentlySchedulableTaskCount" : 1,
       "executionNode" : "ALL",
@@ -671,7 +820,7 @@
         "group" : "org.apache.nifi",
         "version" : "2.13.0"
       },
-      "comments" : "",
+      "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
       "componentType" : "PROCESSOR",
       "concurrentlySchedulableTaskCount" : 1,
       "executionNode" : "ALL",
@@ -682,7 +831,7 @@
       "penaltyDuration" : "30 sec",
       "position" : {
         "x" : 520.0,
-        "y" : 472.0
+        "y" : 672.0
       },
       "properties" : {
         "compression.type" : "none",
@@ -866,7 +1015,7 @@
         "group" : "org.apache.nifi",
         "version" : "2.13.0"
       },
-      "comments" : "",
+      "comments" : "logs.raw.trail에서 CloudTrail 원본을 읽는다. \n읽은 토픽 이름은 로그 소스를 판별할 때 사용한다.",
       "componentType" : "PROCESSOR",
       "concurrentlySchedulableTaskCount" : 1,
       "executionNode" : "ALL",
@@ -1070,7 +1219,7 @@
         "group" : "org.apache.nifi",
         "version" : "2.13.0"
       },
-      "comments" : "",
+      "comments" : "원본 바이트로 이벤트 식별자(eventId)를 계산하고, 원본 로그와 파싱한 JSON을 다음 단계에 전달한다.",
       "componentType" : "PROCESSOR",
       "concurrentlySchedulableTaskCount" : 1,
       "executionNode" : "ALL",
@@ -1085,7 +1234,7 @@
       },
       "properties" : {
         "Script Engine" : "Groovy",
-        "Script Body" : "import java.nio.ByteBuffer\nimport java.nio.charset.CharacterCodingException\nimport java.nio.charset.StandardCharsets\nimport java.security.MessageDigest\nimport groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\ndef flowFile = session.get()\nif (flowFile == null) return   // 큐가 비었으면 이번 차례 끝\n\ndef sourceTypes = ['logs.raw.trail': 'cloudtrail', 'logs.raw.waf': 'aws_waf']   // 계산식이 같은 두 소스\ndef sourceType = sourceTypes[flowFile.getAttribute('kafka.topic')]\nif (sourceType == null) {\n    session.transfer(flowFile, REL_FAILURE)   // 모르는 토픽 -> 버리지 않고 failure로\n    return\n}\n\nbyte[] raw = session.read(flowFile).withCloseable { input -> input.bytes }   // 원본 바이트 전부\n\nString rawText\ntry {\n    rawText = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(raw)).toString()   // UTF-8 아니면 예외\n} catch (CharacterCodingException e) {\n    session.transfer(flowFile, REL_FAILURE)   // 글자로 못 읽음 -> raw에서 id를 다시 계산할 수 없게 되므로\n    return\n}\n\ndef record\ntry {\n    record = new JsonSlurper().parseText(rawText)   // JSON으로 읽어 봄\n} catch (Exception e) {\n    record = null\n}\nif (!(record instanceof Map)) {\n    session.transfer(flowFile, REL_FAILURE)   // JSON 객체가 아님 -> 감싸기 전에, 원본 그대로 failure로\n    return\n}\n\ndef digest = MessageDigest.getInstance('SHA-256')\ndigest.update((sourceType + '\\n').getBytes(StandardCharsets.UTF_8))   // \"cloudtrail\" + 줄바꿈 먼저\ndigest.update(raw)                                                   // 원본은 바이트째\ndef eventId = digest.digest().encodeHex().toString()                 // 소문자 16진수 64자\n\ndef wrapped = '{\"event_id\":' + JsonOutput.toJson(eventId) +\n        ',\"source_type\":' + JsonOutput.toJson(sourceType) +\n        ',\"raw\":' + JsonOutput.toJson(rawText) +         // 원본을 글자로 -> \" 나 탭은 \\\" \\t 로 바뀌어 들어감\n        ',\"record\":' + JsonOutput.toJson(record) + '}'   // 읽은 원본 -> 다음 Jolt가 여기서 필드를 꺼냄\nflowFile = session.write(flowFile, { output -> output.write(wrapped.getBytes(StandardCharsets.UTF_8)) } as OutputStreamCallback)\n\nflowFile = session.putAttribute(flowFile, 'source_type', sourceType)\nflowFile = session.putAttribute(flowFile, 'event_id', eventId)\nsession.transfer(flowFile, REL_SUCCESS)"
+        "Script Body" : "import java.nio.ByteBuffer\nimport java.nio.charset.CharacterCodingException\nimport java.time.Instant\nimport java.time.format.DateTimeParseException\nimport java.nio.charset.StandardCharsets\nimport java.security.MessageDigest\nimport groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\ndef flowFile = session.get()\nif (flowFile == null) return   // 큐가 비었으면 이번 차례 끝\n\ndef sourceTypes = ['logs.raw.trail': 'cloudtrail', 'logs.raw.waf': 'aws_waf']   // 계산식이 같은 두 소스\ndef sourceType = sourceTypes[flowFile.getAttribute('kafka.topic')]\nif (sourceType == null) {\n    session.transfer(flowFile, REL_FAILURE)   // 모르는 토픽 -> 버리지 않고 failure로\n    return\n}\n\nbyte[] raw = session.read(flowFile).withCloseable { input -> input.bytes }   // 원본 바이트 전부\n\nString rawText\ntry {\n    rawText = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(raw)).toString()   // UTF-8 아니면 예외\n} catch (CharacterCodingException e) {\n    session.transfer(flowFile, REL_FAILURE)   // 글자로 못 읽음 -> raw에서 id를 다시 계산할 수 없게 되므로\n    return\n}\n\ndef record\ntry {\n    record = new JsonSlurper().parseText(rawText)   // JSON으로 읽어 봄\n} catch (Exception e) {\n    record = null\n}\nif (!(record instanceof Map)) {\n    session.transfer(flowFile, REL_FAILURE)   // JSON 객체가 아님 -> 감싸기 전에, 원본 그대로 failure로\n    return\n}\n\n\nif (sourceType == 'cloudtrail') {\n    def eventTime = record['eventTime']\n    def timeFailure = null\n\n    if (eventTime == null || (eventTime instanceof String && eventTime.isBlank())) {\n        timeFailure = 'MISSING_REQUIRED'\n    } else if (!(eventTime instanceof String)) {\n        timeFailure = 'INVALID_VALUE'\n    } else {\n        try {\n            // Jolt가 읽을 시각을 UTC로 맞춤\n            record['eventTime'] = Instant.parse(eventTime).toString()\n        } catch (DateTimeParseException ignored) {\n            timeFailure = 'INVALID_VALUE'\n        }\n    }\n\n    if (timeFailure != null) {\n        // 실패 사유를 FlowFile 속성에 기록하고 원본 그대로 실패 경로로 보냄\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', timeFailure)\n        session.transfer(flowFile, REL_FAILURE)\n        return\n    }\n}\n\ndef digest = MessageDigest.getInstance('SHA-256')\ndigest.update((sourceType + '\\n').getBytes(StandardCharsets.UTF_8))   // \"cloudtrail\" + 줄바꿈 먼저\ndigest.update(raw)                                                   // 원본은 바이트째\ndef eventId = digest.digest().encodeHex().toString()                 // 소문자 16진수 64자\n// userIdentity가 JSON 객체일 때만 accountId를 꺼냄\ndef identity = record['userIdentity']\ndef accountId = identity instanceof Map ? identity['accountId'] : null\n\n// ==~는 문자열 전체가 숫자 12자리와 일치하는지 검사함\ndef validAccountId = accountId instanceof String && (accountId ==~ /[0-9]{12}/)\ndef cloudAccount = validAccountId ? accountId : null\n\n// 우선순위대로 확인해서 첫 번째로 비어 있지 않은 문자열을 사용\ndef eventUser = null\nif (identity instanceof Map) {\n    for (String field : ['arn', 'invokedBy', 'userName', 'principalId', 'accountId']) {\n        def value = identity[field]\n        if (value instanceof String && !value.isBlank()) {\n            eventUser = value\n            break\n        }\n    }\n}\n\n// responseElements가 JSON 객체일 때만 콘솔 로그인 결과를 확인\ndef response = record['responseElements']\ndef consoleLoginFailed = response instanceof Map && response['ConsoleLogin'] == 'Failure'\n\n// errorCode 키가 있거나 콘솔 로그인에 실패하면 failure\ndef eventAction = (record.containsKey('errorCode') || consoleLoginFailed) ? 'failure' : 'success'\n\n// 값이 없는 칸도 자리를 유지하도록 '-'를 사용\ndef messageValue = { value ->\n    value instanceof String && !value.isBlank() ? value : '-'\n}\n\n// 오류 코드는 메시지의 결과 칸에만 붙임\ndef errorCode = record['errorCode']\ndef messageAction = eventAction\nif (eventAction == 'failure' && errorCode instanceof String && !errorCode.isBlank()) {\n    messageAction = eventAction + '(' + errorCode + ')'\n}\n\n// 원본 출발지 문자열을 그대로 사용해 네 칸을 한 줄로 합침\ndef eventMessage = [\n    messageValue(record['eventName']),\n    messageValue(eventUser),\n    messageValue(record['sourceIPAddress']),\n    messageAction\n].join(' · ')\n\ndef wrapped = '{\"event_id\":' + JsonOutput.toJson(eventId) +\n        ',\"source_type\":' + JsonOutput.toJson(sourceType) +\n        ',\"raw\":' + JsonOutput.toJson(rawText) + \n        ',\"cloud_account\":' + JsonOutput.toJson(cloudAccount) +\n        ',\"user\":' + JsonOutput.toJson(eventUser) +\n        ',\"action\":' + JsonOutput.toJson(eventAction) +\n        ',\"message\":' + JsonOutput.toJson(eventMessage) +\n        ',\"record\":' + JsonOutput.toJson(record) + '}'   // 읽은 원본 -> 다음 Jolt가 여기서 필드를 꺼냄\nflowFile = session.write(flowFile, { output -> output.write(wrapped.getBytes(StandardCharsets.UTF_8)) } as OutputStreamCallback)\n\nflowFile = session.putAttribute(flowFile, 'source_type', sourceType)\nflowFile = session.putAttribute(flowFile, 'event_id', eventId)\nsession.transfer(flowFile, REL_SUCCESS)"
       },
       "propertyDescriptors" : {
         "Script File" : {
@@ -1148,6 +1297,12 @@
       "inheritedParameterContexts" : [ ],
       "name" : "collect",
       "parameters" : [ {
+        "description" : "",
+        "name" : "EVENT_SCHEMA_JSON",
+        "provided" : false,
+        "sensitive" : false,
+        "value" : "{ \"fields\": {\n    \"event_id\":      {\"type\": \"string\", \"required\": true},\n    \"@timestamp\":    {\"type\": \"string\", \"required\": true, \"format\": \"date-time\"},\n    \"event_count\":   {\"type\": \"integer\", \"required\": true, \"min\": 1, \"max\": 1},\n    \"ingested_at\":   {\"type\": \"string\", \"required\": true, \"format\": \"date-time\"},\n    \"source_type\":   {\"type\": \"string\", \"required\": true, \"enum\": [\"cloudtrail\", \"aws_waf\", \"web\"]},\n    \"host\":          {\"type\": \"string\", \"required\": true},\n    \"action\":        {\"type\": \"string\", \"enum\": [\"allow\", \"deny\", \"success\", \"failure\"]},\n    \"event_name\":    {\"type\": \"string\"},\n    \"http_method\":   {\"type\": \"string\"},\n    \"url_path\":      {\"type\": \"string\"},\n    \"url_query\":     {\"type\": \"string\"},\n    \"rule_labels\":   {\"type\": \"array\"},\n    \"src_ip\":        {\"type\": \"string\"},\n    \"dst_ip\":        {\"type\": \"string\", \"format\": \"ip\"},\n    \"dst_port\":      {\"type\": \"array\"},\n    \"user\":          {\"type\": \"string\"},\n    \"user_type\":     {\"type\": \"string\"},\n    \"cloud_account\": {\"type\": \"string\"},\n    \"cloud_region\":  {\"type\": \"string\"},\n    \"src_country\":   {\"type\": \"string\"},\n    \"asset_name\":    {\"type\": \"string\"},\n    \"asset_criticality\": {\"type\": \"string\", \"enum\": [\"high\", \"medium\", \"low\"]},\n    \"message\":       {\"type\": \"string\", \"required\": true},\n    \"raw\":           {\"type\": \"string\", \"required\": true} },\n  \"additional\": false }\n"
+      }, {
         "name" : "KAFKA_BOOTSTRAP_SERVERS",
         "provided" : false,
         "sensitive" : false,
@@ -1164,6 +1319,6 @@
   "snapshotMetadata" : {
     "author" : "admin",
     "flowIdentifier" : "normalize",
-    "timestamp" : 1797470088591
+    "timestamp" : 1797509149327
   }
 }
