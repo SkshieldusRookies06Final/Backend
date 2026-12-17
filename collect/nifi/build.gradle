@@ -29,6 +29,7 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    inputs.dir('flows')    // 흐름 파일이 바뀌면 시험을 다시 돌림
 }
 
 tasks.withType(JavaCompile).configureEach {
