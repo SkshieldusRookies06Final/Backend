@@ -14,6 +14,13 @@ spring:
       connection-timeout: 2000
       # PostgreSQL이 아직 없어도 서비스는 뜬다
       initialization-fail-timeout: -1
+  jackson:
+    # 응답 필드 이름은 snake_case(02-3_Alert.md "알림 응답 모양")
+    property-naming-strategy: SNAKE_CASE
+
+alert:
+  # 목록 응답 상한(기본 설계서 공통 기본값)
+  list-limit: 100
 
 management:
   endpoints:
