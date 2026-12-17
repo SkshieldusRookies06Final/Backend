@@ -1,4 +1,11 @@
 // 이벤트 검색 서비스 — 이벤트 검색과 상세.
 // 플러그인 · Java · Spring 버전은 루트 build.gradle이 준다. 여기에는 이 서비스가 쓰는 의존성만 적는다(버전 없이).
+group = 'login.search'
+
 dependencies {
+    // HTTP API(Spring MVC). Elasticsearch도 이 안의 RestClient로 JSON을 보낸다.
+    // ES는 7.10.0-oss라 Spring Data Elasticsearch · elasticsearch-java(8 · 9판)를 쓰지 않는다.
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    // 준비 확인(readiness) · 살아 있음 확인(liveness)
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
 }

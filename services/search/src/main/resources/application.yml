@@ -1,0 +1,35 @@
+# 이벤트 검색 서비스 설정(G08a-T-001).
+spring:
+  application:
+    name: search
+  lifecycle:
+    # 받은 요청을 20초까지 마저 처리한다(G-08 "배포와 종료").
+    # preStop · terminationGracePeriodSeconds는 G-11이 정한다.
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+search:
+  elasticsearch:
+    # 컴포즈 · 쿠버네티스에서 ELASTICSEARCH_URL로 바꾼다. 서비스 이름은 G-01 컴포즈를 따른다.
+    url: ${ELASTICSEARCH_URL:http://elasticsearch:9200}
+    connect-timeout: 2s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        # 쿠버네티스 밖(로컬 컴포즈 · 시험)에서도 /actuator/health/readiness를 연다.
+        enabled: true
+  health:
+    # 준비 확인은 앱이 요청을 받을 수 있는지만 본다. ES 연결은 넣지 않는다(G-08 "배포와 종료").
+    readinessstate:
+      enabled: true
+    livenessstate:
+      enabled: true
