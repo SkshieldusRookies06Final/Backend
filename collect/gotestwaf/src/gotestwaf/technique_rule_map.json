@@ -1,0 +1,443 @@
+{
+  "_comment": "G18-T-003: 공격 유형별 기대 규칙 및 개발(dev)/검증(eval) 70:30 분리 매핑 (G-17 R-006~R-024, R-010 기준)",
+  "version": "1.0.0",
+  "split_ratio": {
+    "dev": 70,
+    "eval": 30
+  },
+  "demo_blocklist_rule": "R-010",
+  "mappings": [
+    {
+      "technique": "sqli",
+      "expected_rules": ["R-006"],
+      "name": "SQL Injection",
+      "priority": "P2",
+      "inspect_targets": ["URI", "Args", "Headers"],
+      "required": true,
+      "repeat_count": 3,
+      "status": "active",
+      "dev_patterns": [
+        "sqli-union-select-01",
+        "sqli-boolean-blind-02",
+        "sqli-error-based-03",
+        "sqli-time-based-04",
+        "sqli-stacked-query-05",
+        "sqli-comment-bypass-06",
+        "sqli-header-inject-07"
+      ],
+      "eval_patterns": [
+        "sqli-eval-union-01",
+        "sqli-eval-blind-02",
+        "sqli-eval-json-03"
+      ]
+    },
+    {
+      "technique": "xss",
+      "expected_rules": ["R-007"],
+      "name": "XSS",
+      "priority": "P2",
+      "inspect_targets": ["URI", "Args", "Headers"],
+      "required": true,
+      "repeat_count": 3,
+      "status": "active",
+      "dev_patterns": [
+        "xss-script-tag-01",
+        "xss-img-onerror-02",
+        "xss-svg-onload-03",
+        "xss-dom-hash-04",
+        "xss-attr-breakout-05",
+        "xss-js-uri-06",
+        "xss-header-ua-07"
+      ],
+      "eval_patterns": [
+        "xss-eval-event-01",
+        "xss-eval-polyglot-02",
+        "xss-eval-encoded-03"
+      ]
+    },
+    {
+      "technique": "lfi",
+      "expected_rules": ["R-008"],
+      "name": "Path Traversal · LFI",
+      "priority": "P2",
+      "inspect_targets": ["URI", "Args"],
+      "required": true,
+      "repeat_count": 3,
+      "status": "active",
+      "dev_patterns": [
+        "lfi-etc-passwd-01",
+        "lfi-dotdot-slash-02",
+        "lfi-encoded-traversal-03",
+        "lfi-double-encode-04",
+        "lfi-null-byte-05",
+        "lfi-proc-self-06",
+        "lfi-win-ini-07"
+      ],
+      "eval_patterns": [
+        "lfi-eval-passwd-01",
+        "lfi-eval-nested-02",
+        "lfi-eval-utf8-03"
+      ]
+    },
+    {
+      "technique": "rfi",
+      "expected_rules": ["R-009"],
+      "name": "RFI",
+      "priority": "P1",
+      "inspect_targets": ["Args"],
+      "required": true,
+      "repeat_count": 3,
+      "status": "active",
+      "dev_patterns": [
+        "rfi-http-param-01",
+        "rfi-https-param-02",
+        "rfi-ftp-param-03",
+        "rfi-php-wrapper-04",
+        "rfi-data-uri-05",
+        "rfi-smb-unc-06",
+        "rfi-redirect-include-07"
+      ],
+      "eval_patterns": [
+        "rfi-eval-http-01",
+        "rfi-eval-wrapper-02",
+        "rfi-eval-encoded-03"
+      ]
+    },
+    {
+      "technique": "cmdi",
+      "expected_rules": ["R-011"],
+      "name": "OS Command Injection",
+      "priority": "P1",
+      "inspect_targets": ["URI", "Args", "Headers"],
+      "required": true,
+      "repeat_count": 3,
+      "status": "active",
+      "dev_patterns": [
+        "cmdi-semicolon-id-01",
+        "cmdi-pipe-whoami-02",
+        "cmdi-subshell-03",
+        "cmdi-backtick-04",
+        "cmdi-and-cat-05",
+        "cmdi-ifs-bypass-06",
+        "cmdi-header-shell-07"
+      ],
+      "eval_patterns": [
+        "cmdi-eval-pipe-01",
+        "cmdi-eval-subshell-02",
+        "cmdi-eval-encoded-03"
+      ]
+    },
+    {
+      "technique": "log4j",
+      "expected_rules": ["R-012"],
+      "name": "Log4j RCE",
+      "priority": "P1",
+      "inspect_targets": ["URI", "Args", "Headers"],
+      "required": true,
+      "repeat_count": 3,
+      "status": "active",
+      "dev_patterns": [
+        "log4j-jndi-ldap-01",
+        "log4j-jndi-rmi-02",
+        "log4j-jndi-dns-03",
+        "log4j-lower-obfuscate-04",
+        "log4j-upper-obfuscate-05",
+        "log4j-nested-lookup-06",
+        "log4j-header-xff-07"
+      ],
+      "eval_patterns": [
+        "log4j-eval-jndi-01",
+        "log4j-eval-obfuscate-02",
+        "log4j-eval-header-03"
+      ]
+    },
+    {
+      "technique": "ldap",
+      "expected_rules": ["R-013"],
+      "name": "LDAP Injection",
+      "priority": "P2",
+      "inspect_targets": ["Args", "Headers"],
+      "required": false,
+      "repeat_count": 1,
+      "status": "candidate",
+      "dev_patterns": [
+        "ldap-wildcard-01",
+        "ldap-or-filter-02",
+        "ldap-and-filter-03",
+        "ldap-null-filter-04",
+        "ldap-dn-escape-05",
+        "ldap-uid-bypass-06",
+        "ldap-header-07"
+      ],
+      "eval_patterns": [
+        "ldap-eval-or-01",
+        "ldap-eval-wildcard-02",
+        "ldap-eval-nested-03"
+      ]
+    },
+    {
+      "technique": "ssti",
+      "expected_rules": ["R-014"],
+      "name": "SSTI",
+      "priority": "P1",
+      "inspect_targets": ["URI", "Args", "Headers"],
+      "required": true,
+      "repeat_count": 3,
+      "status": "active",
+      "dev_patterns": [
+        "ssti-jinja-arith-01",
+        "ssti-twig-filter-02",
+        "ssti-freemarker-exec-03",
+        "ssti-el-spring-04",
+        "ssti-erb-eval-05",
+        "ssti-mako-import-06",
+        "ssti-header-tmpl-07"
+      ],
+      "eval_patterns": [
+        "ssti-eval-jinja-01",
+        "ssti-eval-el-02",
+        "ssti-eval-polyglot-03"
+      ]
+    },
+    {
+      "technique": "crlf",
+      "expected_rules": ["R-015"],
+      "name": "CRLF Injection",
+      "priority": "P2",
+      "inspect_targets": ["URI", "Args"],
+      "required": false,
+      "repeat_count": 1,
+      "status": "candidate",
+      "dev_patterns": [
+        "crlf-set-cookie-01",
+        "crlf-location-header-02",
+        "crlf-double-crlf-03",
+        "crlf-unicode-nl-04",
+        "crlf-split-response-05",
+        "crlf-uri-path-06",
+        "crlf-query-param-07"
+      ],
+      "eval_patterns": [
+        "crlf-eval-cookie-01",
+        "crlf-eval-location-02",
+        "crlf-eval-encoded-03"
+      ]
+    },
+    {
+      "technique": "ssi",
+      "expected_rules": ["R-016"],
+      "name": "SSI Injection",
+      "priority": "P1",
+      "inspect_targets": ["URI", "Args"],
+      "required": false,
+      "repeat_count": 1,
+      "status": "candidate",
+      "dev_patterns": [
+        "ssi-exec-cmd-01",
+        "ssi-include-virtual-02",
+        "ssi-echo-var-03",
+        "ssi-config-errmsg-04",
+        "ssi-printenv-05",
+        "ssi-flastmod-06",
+        "ssi-fsize-07"
+      ],
+      "eval_patterns": [
+        "ssi-eval-exec-01",
+        "ssi-eval-include-02",
+        "ssi-eval-encoded-03"
+      ]
+    },
+    {
+      "technique": "sensitive-path",
+      "expected_rules": ["R-017"],
+      "name": "민감 경로 접근",
+      "priority": "P3",
+      "inspect_targets": ["URI"],
+      "required": false,
+      "repeat_count": 1,
+      "status": "candidate",
+      "dev_patterns": [
+        "path-dotenv-01",
+        "path-git-config-02",
+        "path-admin-console-03",
+        "path-actuator-env-04",
+        "path-swagger-api-05",
+        "path-backup-sql-06",
+        "path-phpinfo-07"
+      ],
+      "eval_patterns": [
+        "path-eval-dotenv-01",
+        "path-eval-git-02",
+        "path-eval-backup-03"
+      ]
+    },
+    {
+      "technique": "invalid-method",
+      "expected_rules": ["R-018"],
+      "name": "비허용 HTTP Method",
+      "priority": "P3",
+      "inspect_targets": ["Method"],
+      "required": false,
+      "repeat_count": 1,
+      "status": "candidate",
+      "dev_patterns": [
+        "method-trace-01",
+        "method-track-02",
+        "method-put-03",
+        "method-delete-04",
+        "method-propfind-05",
+        "method-mkcol-06",
+        "method-connect-07"
+      ],
+      "eval_patterns": [
+        "method-eval-trace-01",
+        "method-eval-put-02",
+        "method-eval-propfind-03"
+      ]
+    },
+    {
+      "technique": "scanner",
+      "expected_rules": ["R-019"],
+      "name": "악성 스캐너 접근 의심",
+      "priority": "P3",
+      "inspect_targets": ["Headers (UA)"],
+      "required": false,
+      "repeat_count": 1,
+      "status": "candidate",
+      "dev_patterns": [
+        "ua-sqlmap-01",
+        "ua-nikto-02",
+        "ua-nmap-03",
+        "ua-nuclei-04",
+        "ua-gobuster-05",
+        "ua-wpscan-06",
+        "ua-masscan-07"
+      ],
+      "eval_patterns": [
+        "ua-eval-sqlmap-01",
+        "ua-eval-nuclei-02",
+        "ua-eval-ffuf-03"
+      ]
+    },
+    {
+      "technique": "invalid-host",
+      "expected_rules": ["R-020"],
+      "name": "비정상 Host 접근",
+      "priority": "P3",
+      "inspect_targets": ["Headers"],
+      "required": false,
+      "repeat_count": 1,
+      "status": "candidate",
+      "dev_patterns": [
+        "host-evil-domain-01",
+        "host-localhost-02",
+        "host-internal-ip-03",
+        "host-metadata-ip-04",
+        "host-port-inject-05",
+        "host-x-forwarded-host-06",
+        "host-empty-07"
+      ],
+      "eval_patterns": [
+        "host-eval-evil-01",
+        "host-eval-metadata-02",
+        "host-eval-xff-03"
+      ]
+    },
+    {
+      "technique": "invalid-jwt",
+      "expected_rules": ["R-021"],
+      "name": "비정상 JWT 탐지",
+      "priority": "P2",
+      "inspect_targets": ["Headers"],
+      "required": false,
+      "repeat_count": 1,
+      "status": "candidate",
+      "dev_patterns": [
+        "jwt-alg-none-01",
+        "jwt-kid-traversal-02",
+        "jwt-jku-external-03",
+        "jwt-x5u-external-04",
+        "jwt-empty-sig-05",
+        "jwt-malformed-header-06",
+        "jwt-expired-bypass-07"
+      ],
+      "eval_patterns": [
+        "jwt-eval-alg-none-01",
+        "jwt-eval-kid-02",
+        "jwt-eval-jku-03"
+      ]
+    },
+    {
+      "technique": "invalid-origin",
+      "expected_rules": ["R-022"],
+      "name": "비정상 Origin 접근",
+      "priority": "P3",
+      "inspect_targets": ["Headers", "Method"],
+      "required": false,
+      "repeat_count": 1,
+      "status": "candidate",
+      "dev_patterns": [
+        "origin-null-01",
+        "origin-evil-02",
+        "origin-subdomain-trick-03",
+        "origin-http-downgrade-04",
+        "origin-post-mismatch-05",
+        "origin-put-mismatch-06",
+        "origin-delete-mismatch-07"
+      ],
+      "eval_patterns": [
+        "origin-eval-null-01",
+        "origin-eval-evil-02",
+        "origin-eval-mismatch-03"
+      ]
+    },
+    {
+      "technique": "nosqli",
+      "expected_rules": ["R-023"],
+      "name": "NoSQL Injection",
+      "priority": "P2",
+      "inspect_targets": ["URI", "Args"],
+      "required": true,
+      "repeat_count": 3,
+      "status": "active",
+      "dev_patterns": [
+        "nosqli-ne-operator-01",
+        "nosqli-gt-operator-02",
+        "nosqli-regex-03",
+        "nosqli-where-js-04",
+        "nosqli-or-array-05",
+        "nosqli-exists-06",
+        "nosqli-json-body-07"
+      ],
+      "eval_patterns": [
+        "nosqli-eval-ne-01",
+        "nosqli-eval-regex-02",
+        "nosqli-eval-where-03"
+      ]
+    },
+    {
+      "technique": "open-redirect",
+      "expected_rules": ["R-024"],
+      "name": "비허용 외부 리다이렉트",
+      "priority": "P2",
+      "inspect_targets": ["URI", "Args"],
+      "required": false,
+      "repeat_count": 1,
+      "status": "candidate",
+      "dev_patterns": [
+        "redirect-http-external-01",
+        "redirect-protocol-rel-02",
+        "redirect-at-bypass-03",
+        "redirect-backslash-04",
+        "redirect-encoded-slash-05",
+        "redirect-next-param-06",
+        "redirect-return-url-07"
+      ],
+      "eval_patterns": [
+        "redirect-eval-external-01",
+        "redirect-eval-rel-02",
+        "redirect-eval-at-03"
+      ]
+    }
+  ]
+}
