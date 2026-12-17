@@ -43,7 +43,8 @@ private[detect] object DetectRuleParser {
     if (!AllowedPriorities.contains(row.priority))
       problems += s"priority '${nullToText(row.priority)}' 은 P1 · P2 · P3 가운데 하나여야 한다"
 
-    val onMissing = row.onMissing.getOrElse("skip")
+    // 미지정(NULL · 빈 칸 · 공백)은 skip 이다(G06a-T-003 · ADR) — JDBC 말고 다른 원본에서 온 행도 같은 규칙을 따르게 여기서도 정리한다
+    val onMissing = row.onMissing.map(_.trim).filter(_.nonEmpty).getOrElse("skip")
     if (!AllowedOnMissing.contains(onMissing))
       problems += s"on_missing '$onMissing' 은 'skip' 만 지원한다('error'는 보류)"
 

@@ -14,7 +14,8 @@ import ConditionEvaluator.Verdict
  * 최소 대조기 — 이벤트 하나를 규칙판 전체에 대어 보고, 걸리면 알림 JSON 한 줄을 만든다.
  *
  * - 처음 맞은 규칙에서 멈추지 않고 모든 규칙에 대어 본다(멀티 라벨). 알림은 이벤트당 한 건이다.
- * - 규칙 하나의 판정은 `ConditionEvaluator`(T-002)가 한다. 평가 오류는 `ruleError`로 돌려 DLQ로 보낸다(T-004).
+ * - 규칙 하나의 판정은 `ConditionEvaluator`(T-002)가 한다. 필드 없음은 `on_missing`(T-003), 평가 오류는 `ruleError`로 돌려
+ *   DLQ로 보낸다(T-004).
  */
 object MinimalMatcher {
   // 결과를 담는 값
@@ -101,7 +102,7 @@ object MinimalMatcher {
           case Verdict.Matched =>
             matched += RuleMatch(rule.id, rule.priority, rule.groupBy, groupValue(rule, event))
           case Verdict.NotMatched      => notMatched += rule.id
-          case Verdict.Missing(_)      => skipped += rule.id // on_missing 은 T-003
+          case Verdict.Missing(field)  => onMissing(rule, field, skipped, failed)
           case Verdict.Failed(reason)  => failed += RuleFailure(rule.id, reason)
         }
     }
@@ -122,6 +123,22 @@ object MinimalMatcher {
       )
     )
   }
+
+  /**
+   * 조건 필드가 이벤트에 없을 때 — 그 규칙 행의 `on_missing`을 따른다(G06a-T-003).
+   * 허용 값은 `skip` 하나다(미지정도 `skip` — 파서가 채운다). `skip`이면 그 규칙을 건너뛴다: 알림도 DLQ도 없다.
+   * 파서가 다른 값을 막지만, 혹시 들어오면 조용히 건너뛰지 않고 평가 오류로 남긴다.
+   */
+  private def onMissing(
+      rule: DetectRule,
+      field: String,
+      skipped: scala.collection.mutable.Builder[String, Vector[String]],
+      failed: scala.collection.mutable.Builder[RuleFailure, Vector[RuleFailure]]
+  ): Unit =
+    rule.onMissing match {
+      case "skip" => skipped += rule.id
+      case other  => failed += RuleFailure(rule.id, s"필드 '$field' 가 없는데 on_missing '$other' 는 지원하지 않는다")
+    }
 
   /** 그룹 키 값 — 필드가 없으면 빈 값(팀 결정 D-03). */
   def groupValue(rule: DetectRule, event: JsonNode): String =
