@@ -68,7 +68,7 @@ final class DetectConditionSpec extends AnyFlatSpec with Matchers with BeforeAnd
       priority: String = "P2",
       groupBy: String = "user"
   ): RawRuleRow =
-    RawRuleRow(id, s"시험 규칙 $id", "simple", sourceTypes, condition, Some("skip"), priority, groupBy, None,
+    RawRuleRow(id, "simple", sourceTypes, condition, Some("skip"), priority, groupBy,
       Some(Instant.parse("2026-12-17T00:00:00Z")))
 
   private def line(field: String, op: String, value: String): String =

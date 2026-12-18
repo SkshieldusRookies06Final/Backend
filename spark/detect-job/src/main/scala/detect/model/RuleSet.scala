@@ -31,6 +31,15 @@ final case class RuleSet(
   def thresholdIds: Vector[String] = thresholdRows.map(RuleSet.rowId)          // threshold 행 번호 — 로그에 나열할 때 쓴다
   def hasThresholds: Boolean       = thresholdRows.nonEmpty                    // threshold 행이 하나라도 있는지
   def totalRows: Int               = size + rejected.size + thresholdCount     // 읽어 온 행 전체 — 서명 입력과 같은 범위
+
+  /**
+   * 가장 최근에 고친 규칙의 번호와 그 `updated_at` — 고친 규칙이 탐지 작업에 반영됐는지 로그로 확인하는 데 쓴다.
+   * 쓰는 규칙(simple)과 threshold 행을 함께 본다. `updated_at`이 하나도 없으면 None.
+   */
+  def lastUpdated: Option[(String, Instant)] = {
+    val stamps = rules.flatMap(r => r.updatedAt.map(r.id -> _)) ++ thresholdRows.flatMap(r => r.updatedAt.map(RuleSet.rowId(r) -> _))
+    if (stamps.isEmpty) None else Some(stamps.maxBy(_._2))
+  }
 }
 
 object RuleSet {

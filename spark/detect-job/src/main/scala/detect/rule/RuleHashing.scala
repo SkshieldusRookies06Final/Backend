@@ -12,9 +12,11 @@ import java.time.format.DateTimeFormatter
  */
 private[detect] object RuleHashing {
   /**
-   * 읽어 온 규칙 행 전체(형식 틀린 행 포함)의 서명. 한 행이라도 더하거나 고치거나 지우면 값이 달라진다.
+   * 읽어 온 규칙 행 전체(형식 틀린 행 포함)의 서명. 한 행이라도 더하거나 지우거나, 대조에 쓰는 칸을 고치면 값이 달라진다.
    *
-   * 행은 `id` 오름차순으로 놓고, 열 값을 구분자로 이어 붙여 SHA-256 16진수 64자로 만든다.
+   * 행은 `id` 오름차순으로 놓고, **대조에 쓰는 일곱 칸만** 이름으로 골라 구분자로 이어 붙여 SHA-256 16진수 64자로 만든다.
+   * `updatedAt`은 넣지 않는다 — 트리거가 어떤 UPDATE에도 새로 찍어, 넣으면 이름 · 설명만 고쳐도 서명이 바뀐다.
+   * 넣는 기준은 "자주 바뀌나"가 아니라 "탐지 결과에 영향을 주나"다(`condition` · `group_by`가 빠지면 조건을 고쳐도 다시 배포하지 않는다).
    * `condition`은 DB가 준 `::text` 그대로 쓴다(JSONB라 표기가 정규화되어 있다).
    */
   def signatureOf(rows: Seq[RawRuleRow]): String = {
@@ -27,21 +29,18 @@ private[detect] object RuleHashing {
       .map { row =>
         Vector(
           text(row.id),
-          text(row.name),
           text(row.engine),
           row.sourceTypes.mkString(","),
           text(row.conditionText),
           row.onMissing.getOrElse("\u0000"),
           text(row.priority),
-          text(row.groupBy),
-          row.description.getOrElse("\u0000"),
-          row.updatedAt.map(formatInstant).getOrElse("\u0000")
+          text(row.groupBy)
         ).mkString(fieldSep.toString)
       }
       .mkString(recordSep.toString)
 
     // 앞에 판(version) 표시를 붙인다 — 나중에 서명 만드는 방식을 바꿔도 예전 서명과 우연히 같아지지 않게
-    sha256Hex("detect-rules-v1" + recordSep + canonical)
+    sha256Hex("detect-rules-v2" + recordSep + canonical)   // v2(2026-12-18): 대조 칸 일곱만
   }
 
   /** 문자열 → SHA-256 16진수 소문자 64자. */
@@ -57,7 +56,7 @@ private[detect] object RuleHashing {
   def detectionId(eventId: String, matchedRuleIds: Seq[String]): String =
     sha256Hex(eventId + "|" + matchedRuleIds.sorted.mkString(","))
 
-  /** 시각을 ISO 형식 문자열로 고정한다 — 서명에 시각이 들어가므로 표기가 실행 환경에 따라 달라지면 안 된다. */
+  /** 시각을 ISO 형식 문자열로 고정한다 — 탐지 결과의 `detected_at` · 로그에 쓰므로 표기가 실행 환경에 따라 달라지면 안 된다. */
   def formatInstant(instant: Instant): String =
     DateTimeFormatter.ISO_INSTANT.format(instant)
 

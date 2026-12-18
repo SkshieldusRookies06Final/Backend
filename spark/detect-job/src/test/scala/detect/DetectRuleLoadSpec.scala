@@ -67,20 +67,18 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
   // 테스트용 값 · 도구
   // ---------------------------------------------------------------------------
 
-  /** 규칙 행 하나 — 값은 정본 열 10칸 그대로다. */
+  /** 규칙 행 하나 — 탐지 작업이 읽는 여덟 칸(대조 일곱 + `updated_at`)이다. */
   private def ruleRow(
       id: String = "R-002",
-      name: String = "루트 계정 사용",
       engine: String = "simple",
       sourceTypes: Vector[String] = Vector("cloudtrail"),
       condition: String = """{"all": [{"field": "user_type", "op": "equal", "value": "Root"}]}""",
       onMissing: Option[String] = Some("skip"),
       priority: String = "P1",
       groupBy: String = "cloud_account",
-      description: Option[String] = Some("행위 계정의 종류가 Root인 모든 활동(조회 포함)에 울린다."),
       updatedAt: Option[Instant] = Some(Instant.parse("2026-12-14T08:00:00Z"))
   ): RawRuleRow =
-    RawRuleRow(id, name, engine, sourceTypes, condition, onMissing, priority, groupBy, description, updatedAt)
+    RawRuleRow(id, engine, sourceTypes, condition, onMissing, priority, groupBy, updatedAt)
 
   /** 이벤트 하나 — 이벤트 스키마(02-1)의 필수 필드를 채우고 나머지를 더한다. */
   private def eventJson(
@@ -150,21 +148,19 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
   }
 
   // ---------------------------------------------------------------------------
-  // 1. 열 10칸 매핑
+  // 1. 읽는 칸 여덟 매핑
   // ---------------------------------------------------------------------------
 
-  "규칙 로딩" should "열 10칸을 그대로 옮긴다(description NULL · updated_at 포함)" in {
+  "규칙 로딩" should "읽는 칸 여덟을 그대로 옮긴다(updated_at 포함)" in {
     val updatedAt = Instant.parse("2026-12-14T08:11:22.345Z")
     val dbRow: Map[String, Any] = Map(
       "id"           -> "R-002",
-      "name"         -> "루트 계정 사용",
       "engine"       -> "simple",
       "source_types" -> Seq("cloudtrail"),
       "condition"    -> """{"all": [{"field": "user_type", "op": "equal", "value": "Root"}]}""",
       "on_missing"   -> null, // 비워 두면 skip
       "priority"     -> "P1",
       "group_by"     -> "cloud_account",
-      "description"  -> null, // 선택 칸 — NULL 허용
       "updated_at"   -> Timestamp.from(updatedAt)
     )
     val fake = new FakeJdbc(Vector(dbRow))
@@ -175,14 +171,12 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     rows.size shouldBe 1
     val row = rows.head
     row.id shouldBe "R-002"
-    row.name shouldBe "루트 계정 사용"
     row.engine shouldBe "simple"
     row.sourceTypes shouldBe Vector("cloudtrail")     // text[] 매핑
     row.conditionText should include("\"user_type\"") // condition::text
     row.onMissing shouldBe None                       // 비어 있으면 None → skip
     row.priority shouldBe "P1"
     row.groupBy shouldBe "cloud_account"
-    row.description shouldBe None                     // NULL → None
     row.updatedAt shouldBe Some(updatedAt)            // timestamptz → Instant
 
     // 읽은 행이 곧 규칙이 된다(검증을 통과한다)
@@ -201,8 +195,10 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     RuleRowSource.SelectSql.trim should startWith("SELECT")
     RuleRowSource.SelectSql should include("FROM detect_rules")
     RuleRowSource.SelectSql should include("ORDER BY id")
-    Seq("id", "name", "engine", "source_types", "condition::text", "on_missing", "priority", "group_by", "description", "updated_at")
+    Seq("id", "engine", "source_types", "condition::text", "on_missing", "priority", "group_by", "updated_at")
       .foreach(column => RuleRowSource.SelectSql should include(column))
+    // 표시용 칸은 읽지 않는다(관제 화면이 rule_id로 조인한다)
+    Seq("name", "description").foreach(column => RuleRowSource.SelectSql should not include column)
 
     val lower = RuleRowSource.SelectSql.toLowerCase
     Seq("insert", "update", "delete", "truncate", "create", "drop", "alter", "grant", "copy")
@@ -213,11 +209,11 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
 
     // 실제 호출 경로도 읽기 전용 커넥션 · 읽기 전용 결과셋으로만 돈다
     val fake = new FakeJdbc(Vector(Map(
-      "id" -> "R-002", "name" -> "루트 계정 사용", "engine" -> "simple",
+      "id" -> "R-002", "engine" -> "simple",
       "source_types" -> Seq("cloudtrail"),
       "condition" -> """{"all": [{"field": "user_type", "op": "equal", "value": "Root"}]}""",
       "on_missing" -> "skip", "priority" -> "P1", "group_by" -> "cloud_account",
-      "description" -> null, "updated_at" -> Timestamp.from(Instant.parse("2026-12-14T08:00:00Z"))
+      "updated_at" -> Timestamp.from(Instant.parse("2026-12-14T08:00:00Z"))
     )))
     FakeJdbc.next.set(() => fake.connection)
 
@@ -241,10 +237,10 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     val ruleSet = RuleSetBuilder.fromRows(
       Vector(
         ruleRow(id = "R-002"),
-        ruleRow(id = "X-99", name = "형식 틀린 번호"),
-        ruleRow(id = "R-1234", name = "네 자리 번호"),
-        ruleRow(id = "R-12", name = "두 자리 번호"),
-        ruleRow(id = "r-003", name = "소문자")
+        ruleRow(id = "X-99"),          // 형식 틀린 번호
+        ruleRow(id = "R-1234"),        // 네 자리 번호
+        ruleRow(id = "R-12"),          // 두 자리 번호
+        ruleRow(id = "r-003")          // 소문자
       )
     )
 
@@ -299,10 +295,10 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
   // ---------------------------------------------------------------------------
 
   "규칙셋 서명" should "규칙의 추가 · 수정 · 삭제를 모두 잡는다" in {
-    val base    = Vector(ruleRow(id = "R-002"), ruleRow(id = "R-003", name = "관리자 권한 부여"))
-    val same    = Vector(ruleRow(id = "R-002"), ruleRow(id = "R-003", name = "관리자 권한 부여"))
-    val added   = base :+ ruleRow(id = "R-004", name = "보안 그룹 전체 개방")
-    val modified = Vector(ruleRow(id = "R-002"), ruleRow(id = "R-003", name = "관리자 권한 부여", priority = "P2"))
+    val base    = Vector(ruleRow(id = "R-002"), ruleRow(id = "R-003"))
+    val same    = Vector(ruleRow(id = "R-002"), ruleRow(id = "R-003"))
+    val added   = base :+ ruleRow(id = "R-004")
+    val modified = Vector(ruleRow(id = "R-002"), ruleRow(id = "R-003", priority = "P2"))
     val removed  = Vector(ruleRow(id = "R-002"))
 
     RuleHashing.signatureOf(same) shouldBe RuleHashing.signatureOf(base) // 같으면 같은 값(배포하지 않는다)
@@ -314,6 +310,44 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     // 조건만 고쳐도 잡는다
     RuleHashing.signatureOf(Vector(ruleRow(id = "R-002", condition = """{"all": [{"field": "user_type", "op": "equal", "value": "IAMUser"}]}"""))) should
       not be RuleHashing.signatureOf(Vector(ruleRow(id = "R-002")))
+  }
+
+  it should "updated_at 만 바뀌면 서명이 그대로다(이름 · 설명만 고쳐 트리거가 찍은 경우)" in {
+    val base    = RuleHashing.signatureOf(Vector(ruleRow()))
+    val touched = RuleHashing.signatureOf(Vector(ruleRow(updatedAt = Some(Instant.parse("2026-12-18T06:00:00Z")))))
+    touched shouldBe base
+    RuleHashing.signatureOf(Vector(ruleRow(updatedAt = None))) shouldBe base
+  }
+
+  it should "대조에 쓰는 일곱 칸은 하나만 바뀌어도 서명이 바뀐다" in {
+    val base = RuleHashing.signatureOf(Vector(ruleRow()))
+    Vector(
+      "id"           -> ruleRow(id = "R-009"),
+      "engine"       -> ruleRow(engine = "threshold"),
+      "source_types" -> ruleRow(sourceTypes = Vector("cloudtrail", "aws_waf")),
+      "condition"    -> ruleRow(condition = """{"all": [{"field": "user_type", "op": "equal", "value": "IAMUser"}]}"""),
+      "on_missing"   -> ruleRow(onMissing = None),
+      "priority"     -> ruleRow(priority = "P2"),
+      "group_by"     -> ruleRow(groupBy = "user")
+    ).foreach { case (column, changed) =>
+      withClue(s"$column 을 고쳤는데 서명이 그대로다 — ") {
+        RuleHashing.signatureOf(Vector(changed)) should not be base
+      }
+    }
+  }
+
+  "규칙셋" should "가장 최근에 고친 규칙과 그 updated_at 을 알려 준다(로그에서 반영 확인용)" in {
+    val ruleSet = RuleSetBuilder.fromRows(Vector(
+      ruleRow(id = "R-002", updatedAt = Some(Instant.parse("2026-12-14T08:00:00Z"))),
+      ruleRow(id = "R-003", updatedAt = Some(Instant.parse("2026-12-18T06:00:00Z"))),
+      ruleRow(id = "R-004", updatedAt = None)
+    ))
+    ruleSet.lastUpdated shouldBe Some("R-003" -> Instant.parse("2026-12-18T06:00:00Z"))
+    DetectJob.lastUpdatedText(ruleSet) shouldBe " · 최근 수정 R-003 (2026-12-18T06:00:00Z)"
+
+    val noStamp = RuleSetBuilder.fromRows(Vector(ruleRow(updatedAt = None)))
+    noStamp.lastUpdated shouldBe None
+    DetectJob.lastUpdatedText(noStamp) shouldBe ""
   }
 
   // ---------------------------------------------------------------------------
@@ -558,8 +592,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
 
     // (2) 팀원이 테이블에 규칙 한 행을 더한다 — 코드는 한 줄도 고치지 않는다
     source.rows = source.rows :+ ruleRow(
-      id = "R-905",
-      name = "CloudTrail 흔적 삭제",
+      id = "R-905",                // CloudTrail 흔적 삭제
       condition = """{"all": [{"field": "event_name", "op": "equal", "value": "DeleteTrail"}]}""",
       priority = "P2",
       groupBy = "src_ip"

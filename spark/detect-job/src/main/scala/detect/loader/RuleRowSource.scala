@@ -13,6 +13,6 @@ trait RuleRowSource {
 object RuleRowSource {
 
   val SelectSql: String =
-    "SELECT id, name, engine, source_types, condition::text, on_missing, priority, group_by, description, updated_at " +
+    "SELECT id, engine, source_types, condition::text, on_missing, priority, group_by, updated_at " +
       "FROM detect_rules ORDER BY id"
 }

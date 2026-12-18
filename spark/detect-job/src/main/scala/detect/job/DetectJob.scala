@@ -4,6 +4,7 @@ import detect.config.DetectConfig
 import detect.loader.{JdbcRuleRowSource, RefreshResult, RuleLoader}
 import detect.matcher.MinimalMatcher
 import detect.model.RuleSet
+import detect.rule.RuleHashing
 import detect.runtime.{KafkaIO, RuleBroadcaster, SparkSessions}
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions.{col, lit, struct, to_json, udf}
@@ -103,7 +104,7 @@ object DetectJob {
     val broadcaster = new RuleBroadcaster(spark)
 
     val set = loader.awaitRules(config.ruleWaitMillis)
-    println(s"규칙 ${set.size}개를 읽었다 — 서명 ${set.signature}")
+    println(s"규칙 ${set.size}개를 읽었다 — 서명 ${set.signature}${DetectJob.lastUpdatedText(set)}")
     println(s"  규칙 번호: ${set.ruleIds.mkString(", ")}")
     if (set.hasThresholds)
       println(s"  건수(threshold) 규칙 ${set.thresholdCount}개는 G-25a 가 맡는다 — 번호: ${set.thresholdIds.mkString(", ")}")
@@ -147,7 +148,8 @@ object DetectJob {
         println(
           s"[batch $batchId] 규칙 ${outcome.ruleSet.size}개 · 서명 ${outcome.ruleSet.signature.take(12)}… · " +
             s"바뀜=${outcome.rulesChanged} · 재배포=${outcome.redeployed} · 출처=${outcome.ruleSet.source} · " +
-            s"(재읽기 ${stats.reloads} · 서명변경 ${stats.signatureChanges} · 불통경보 ${stats.unreachableAlarms})"
+            s"(재읽기 ${stats.reloads} · 서명변경 ${stats.signatureChanges} · 불통경보 ${stats.unreachableAlarms})" +
+            (if (outcome.rulesChanged) DetectJob.lastUpdatedText(outcome.ruleSet) else "")
         )
       }
 
@@ -158,6 +160,10 @@ object DetectJob {
     try query.awaitTermination()
     finally broadcaster.release()
   }
+
+  /** 규칙셋이 바뀐 배치의 로그에 붙이는 한 마디 — 가장 최근에 고친 규칙과 그 시각. `updated_at`이 없으면 빈 문자열. */
+  private[detect] def lastUpdatedText(ruleSet: RuleSet): String =
+    ruleSet.lastUpdated.fold("") { case (id, at) => s" · 최근 수정 $id (${RuleHashing.formatInstant(at)})" }
 
   private[detect] def emptyRuleReason(ruleSet: RuleSet): String =
     if (ruleSet.hasThresholds)

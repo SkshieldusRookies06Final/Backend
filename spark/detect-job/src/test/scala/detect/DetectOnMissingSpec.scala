@@ -48,7 +48,7 @@ final class DetectOnMissingSpec extends AnyFlatSpec with Matchers with BeforeAnd
   private val RootCondition = """{"all": [{"field": "user_type", "op": "equal", "value": "Root"}]}"""
 
   private def row(id: String, onMissing: Option[String], condition: String = RootCondition): RawRuleRow =
-    RawRuleRow(id, s"시험 규칙 $id", "simple", Vector("cloudtrail"), condition, onMissing, "P1", "cloud_account", None,
+    RawRuleRow(id, "simple", Vector("cloudtrail"), condition, onMissing, "P1", "cloud_account",
       Some(Instant.parse("2026-12-17T00:00:00Z")))
 
   private def event(eventId: String)(extra: ObjectNode => Unit): String = {

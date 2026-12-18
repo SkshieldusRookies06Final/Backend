@@ -62,14 +62,12 @@ private[detect] object DetectRuleParser {
         Right(
           DetectRule(
             id = row.id,
-            name = Option(row.name).getOrElse(""),
             engine = row.engine,
             sourceTypes = row.sourceTypes,
             condition = cond,
             onMissing = onMissing,
             priority = row.priority,
             groupBy = row.groupBy,
-            description = row.description,
             updatedAt = row.updatedAt
           )
         )

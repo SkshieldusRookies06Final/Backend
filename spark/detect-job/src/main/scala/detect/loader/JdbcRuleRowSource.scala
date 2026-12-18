@@ -56,14 +56,12 @@ final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
     while (rs.next()) {
       rows += RawRuleRow(
         id = rs.getString("id"),
-        name = rs.getString("name"),
         engine = rs.getString("engine"),
         sourceTypes = readTextArray(rs, "source_types"),
         conditionText = rs.getString("condition"),
         onMissing = Option(rs.getString("on_missing")).map(_.trim).filter(_.nonEmpty),
         priority = rs.getString("priority"),
         groupBy = rs.getString("group_by"),
-        description = Option(rs.getString("description")),
         updatedAt = Option(rs.getTimestamp("updated_at")).map(_.toInstant)
       )
     }

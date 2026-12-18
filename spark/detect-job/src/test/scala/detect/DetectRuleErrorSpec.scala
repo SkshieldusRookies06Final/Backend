@@ -47,18 +47,18 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
 
   /** R-004 모양 — 조건이 `raw`를 보는 규칙(G-16). */
   private val RawRule = RawRuleRow(
-    "R-004", "관리자 권한 부여", "simple", Vector("cloudtrail"),
+    "R-004", "simple", Vector("cloudtrail"),
     """{"all": [
       |  {"field": "event_name", "op": "equal", "value": "AttachUserPolicy"},
       |  {"field": "raw.requestParameters.policyArn", "op": "equal", "value": "arn:aws:iam::aws:policy/AdministratorAccess"}
       |]}""".stripMargin,
-    Some("skip"), "P1", "user", None, Some(Instant.parse("2026-12-17T00:00:00Z")))
+    Some("skip"), "P1", "user", Some(Instant.parse("2026-12-17T00:00:00Z")))
 
   /** `contains`(문자열용)를 거는 규칙 — 값이 목록이면 타입이 맞지 않는다. */
   private val ContainsRule = RawRuleRow(
-    "R-005", "시험 — 문자열 포함", "simple", Vector("cloudtrail"),
+    "R-005", "simple", Vector("cloudtrail"),
     """{"all": [{"field": "user", "op": "contains", "value": "admin"}]}""",
-    Some("skip"), "P2", "user", None, Some(Instant.parse("2026-12-17T00:00:00Z")))
+    Some("skip"), "P2", "user", Some(Instant.parse("2026-12-17T00:00:00Z")))
 
   private def event(eventId: String)(extra: ObjectNode => Unit): String = {
     val node = mapper.createObjectNode()
