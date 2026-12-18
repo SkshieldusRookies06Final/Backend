@@ -352,6 +352,48 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     alarms.count("detect_rules_db_unreachable") shouldBe 1
   }
 
+  it should "서명이 같으면 행을 다시 파싱하지 않고 직전 규칙셋을 쓴다(읽은 시각만 새로)" in {
+    val (loader, source, _) = newLoader(ruleRow(id = "R-002"))
+
+    val first = loader.refresh() match {
+      case RefreshResult.Loaded(ruleSet, changed) => changed shouldBe true; ruleSet
+      case other                                  => fail(s"첫 읽기는 Loaded 여야 한다: $other")
+    }
+    loader.refresh() match {
+      case RefreshResult.Loaded(ruleSet, changed) =>
+        changed shouldBe false
+        (ruleSet.rules eq first.rules) shouldBe true            // 같은 객체 — 다시 파싱하지 않았다
+        ruleSet.signature shouldBe first.signature
+        ruleSet.source shouldBe RuleSet.Source.Database
+        ruleSet.loadedAt.isBefore(first.loadedAt) shouldBe false
+      case other => fail(s"두 번째 읽기도 Loaded 여야 한다: $other")
+    }
+    source.reads shouldBe 2                                     // DB는 매 배치 그대로 읽는다
+
+    // 행이 바뀌면 다시 파싱한다
+    source.rows = Vector(ruleRow(id = "R-002"), ruleRow(id = "R-003"))
+    loader.refresh() match {
+      case RefreshResult.Loaded(ruleSet, changed) =>
+        changed shouldBe true
+        ruleSet.ruleIds shouldBe Vector("R-002", "R-003")
+      case other => fail(s"바뀐 뒤 읽기도 Loaded 여야 한다: $other")
+    }
+  }
+
+  it should "불통에서 돌아왔을 때 서명이 같아도 출처는 Database 다" in {
+    val (loader, source, _) = newLoader(ruleRow(id = "R-002"))
+    loader.refresh()
+    source.failure = Some(new SQLException("connection refused: localhost:5432"))
+    loader.refresh() shouldBe a[RefreshResult.KeptLastKnownGood]
+    source.failure = None
+    loader.refresh() match {
+      case RefreshResult.Loaded(ruleSet, changed) =>
+        changed shouldBe false
+        ruleSet.source shouldBe RuleSet.Source.Database
+      case other => fail(s"다시 닿으면 Loaded 여야 한다: $other")
+    }
+  }
+
   it should "콜드 스타트면 경보를 내고, 규칙 없이 이벤트를 대조하지 않는다" in {
     val (loader, source, alarms) = newLoader(ruleRow(id = "R-002"))
     source.failure = Some(new SQLException("규칙 DB가 아직 떠 있지 않다"))

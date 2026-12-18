@@ -1,9 +1,10 @@
 package detect.loader
 import detect.alarm.AlarmSink
 import detect.model.RuleSet
-import detect.rule.RuleSetBuilder
+import detect.rule.{RuleHashing, RuleSetBuilder}
 
 import java.sql.SQLException
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 
 import scala.util.control.NonFatal
@@ -44,9 +45,16 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
   def refresh(): RefreshResult = {
     reloadCount.incrementAndGet()
     try {
-      val rows   = rowSource.readRows()                                        // DB(또는 테스트용 메모리)에서 행 전체를 읽는다
-      val fresh  = RuleSetBuilder.fromRows(rows, RuleSet.Source.Database)             // 검증해 규칙셋으로 만든다
-      val changed = !lastSignature.contains(fresh.signature)                   // 처음 읽었거나 서명이 다르면 "바뀌었다"
+      val rows      = rowSource.readRows()                                     // DB(또는 테스트용 메모리)에서 행 전체를 읽는다
+      val signature = RuleHashing.signatureOf(rows)                            // 파싱하기 전에 서명부터 만든다
+      val changed   = !lastSignature.contains(signature)                       // 처음 읽었거나 서명이 다르면 "바뀌었다"
+
+      // 서명이 같으면 행도 같다 — 같은 행을 다시 파싱해도 같은 규칙셋이 나오므로 직전 것을 쓴다(읽은 시각만 새로).
+      // 서명이 다르거나 아직 규칙셋이 없을 때만 검증 · 파싱한다.
+      val fresh = active match {
+        case Some(last) if !changed => last.copy(loadedAt = Instant.now(), source = RuleSet.Source.Database)
+        case _                      => RuleSetBuilder.fromRows(rows, RuleSet.Source.Database, Some(signature))
+      }
 
       if (inOutage) {
         inOutage = false

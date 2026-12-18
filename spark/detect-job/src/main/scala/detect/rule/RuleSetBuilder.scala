@@ -9,7 +9,15 @@ import detect.model.{DetectRule, RawRuleRow, RuleSet}
  */
 object RuleSetBuilder {
 
-  def fromRows(rows: Seq[RawRuleRow], source: RuleSet.Source = RuleSet.Source.Database): RuleSet = {
+  /**
+   * `signature`는 부르는 쪽이 이미 계산했으면 넘겨 같은 해시를 두 번 만들지 않는다(`RuleLoader.refresh`).
+   * 반드시 `RuleHashing.signatureOf(rows)`와 같은 값이어야 한다.
+   */
+  def fromRows(
+      rows: Seq[RawRuleRow],
+      source: RuleSet.Source = RuleSet.Source.Database,
+      signature: Option[String] = None
+  ): RuleSet = {
     val valid      = Vector.newBuilder[DetectRule]
     val rejected   = Vector.newBuilder[DetectRule.RejectedRule]
     val thresholds = Vector.newBuilder[RawRuleRow]
@@ -24,7 +32,7 @@ object RuleSetBuilder {
     RuleSet(
       rules = valid.result().sortBy(_.id),
       rejected = rejected.result(),
-      signature = RuleHashing.signatureOf(rows),
+      signature = signature.getOrElse(RuleHashing.signatureOf(rows)),
       loadedAt = Instant.now(),
       source = source,
       thresholdRows = thresholds.result().sortBy(RuleSet.rowId)
