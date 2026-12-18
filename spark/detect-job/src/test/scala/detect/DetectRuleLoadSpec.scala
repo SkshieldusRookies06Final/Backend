@@ -420,8 +420,9 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     )
 
     // 탐지 결과는 이벤트당 한 건이고, 걸린 규칙이 모두 배열에 담긴다
-    val alert = parsedAlert(MinimalMatcher.alertJson(evaluation, ruleSet).get)
+    val alert = parsedAlert(MinimalMatcher.alertJson(evaluation).get)
     alert.get("matched_rules").size() shouldBe 3
+    alert.get("engine").asText() shouldBe "simple" // 대표 규칙의 engine — 걸릴 때 함께 담아 둔 값
     alert.get("detection_id").asText() shouldBe RuleHashing.detectionId("evt-1", Vector("R-002", "R-900", "R-901"))
     alert.get("event_id") shouldBe null // 근거 이벤트의 식별자는 알림에 싣지 않는다
   }
@@ -447,7 +448,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     evaluation.matched shouldBe empty
     evaluation.skipped shouldBe Vector("R-002")
     evaluation.failed shouldBe empty
-    MinimalMatcher.alertJson(evaluation, ruleSet) shouldBe None
+    MinimalMatcher.alertJson(evaluation) shouldBe None
   }
 
   it should "equal 은 값 전체를 견주고, 스칼라가 아닌 값은 평가 오류로 넘긴다" in {

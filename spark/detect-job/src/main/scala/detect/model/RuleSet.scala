@@ -20,6 +20,13 @@ final case class RuleSet(
   def ruleIds: Vector[String] = rules.map(_.id)       // 규칙 번호만 — 로그에 나열할 때 쓴다
   def isEmpty: Boolean        = rules.isEmpty         // 대조할 simple 규칙이 하나도 없는 상태인지
 
+  /**
+   * 대조 루프가 도는 규칙 — `engine`이 `simple`인 것만.
+   * 이벤트마다 걸러 새 목록을 만들지 않도록 한 번만 만든다. `@transient`라 브로드캐스트에 실리지 않고,
+   * executor마다 처음 쓸 때 한 번 만들어 그 브로드캐스트가 살아 있는 동안 다시 쓴다.
+   */
+  @transient lazy val simpleRules: Vector[DetectRule] = rules.filter(_.engine == "simple")
+
   def thresholdCount: Int          = thresholdRows.size                        // 모아 둔 threshold 행 개수
   def thresholdIds: Vector[String] = thresholdRows.map(RuleSet.rowId)          // threshold 행 번호 — 로그에 나열할 때 쓴다
   def hasThresholds: Boolean       = thresholdRows.nonEmpty                    // threshold 행이 하나라도 있는지

@@ -20,7 +20,7 @@ import ConditionEvaluator.Verdict
 object MinimalMatcher {
   // 결과를 담는 값
 
-  final case class RuleMatch(ruleId: String, priority: String, groupName: String, groupValue: String)
+  final case class RuleMatch(ruleId: String, priority: String, groupName: String, groupValue: String, engine: String)
     extends Serializable
 
   final case class RuleFailure(ruleId: String, reason: String) extends Serializable
@@ -95,12 +95,12 @@ object MinimalMatcher {
 
     val view = new ConditionEvaluator.EventView(event)   // raw는 그것을 보는 규칙이 처음 물을 때 한 번만 읽는다
 
-    ruleSet.rules.filter(_.engine == "simple").foreach { rule =>
+    ruleSet.simpleRules.foreach { rule =>
       if (!rule.seesSourceType(sourceType)) filteredOut += rule.id
       else
         ConditionEvaluator.evaluate(rule, view) match {
           case Verdict.Matched =>
-            matched += RuleMatch(rule.id, rule.priority, rule.groupBy, groupValue(rule, event))
+            matched += RuleMatch(rule.id, rule.priority, rule.groupBy, groupValue(rule, event), rule.engine)
           case Verdict.NotMatched      => notMatched += rule.id
           case Verdict.Missing(field)  => onMissing(rule, field, skipped, failed)
           case Verdict.Failed(reason)  => failed += RuleFailure(rule.id, reason)
@@ -150,23 +150,18 @@ object MinimalMatcher {
    * 규칙 여럿에 걸려도 알림은 한 건이다 — 대표 규칙이 rule_id · priority · group이 되고, 전부는 matched_rules에 담긴다.
    * detectedAt은 테스트에서 값을 고정할 수 있게 밖에서 받는다.
    */
-  def alertJson(
-                 evaluation: EventEvaluation,
-                 ruleSet: RuleSet,
-                 detectedAt: Instant = Instant.now()
-               ): Option[String] = {
+  def alertJson(evaluation: EventEvaluation, detectedAt: Instant = Instant.now()): Option[String] = {
     if (evaluation.matched.isEmpty) return None
 
     // 대표 규칙: 지금은 걸린 것 가운데 첫 번째(id 순). G-06b에서 위험 등급 순 → 같으면 id 순으로 바꾼다
     val ordered = evaluation.matched
     val head    = ordered.head
-    val engine  = ruleSet.rules.find(_.id == head.ruleId).map(_.engine).getOrElse("simple")
 
     val root = mapper.createObjectNode()
     // detection_id = sha256(event_id | 걸린 규칙 번호 정렬) — 다시 처리해도 같은 값이라 G-07이 중복을 버린다
     root.put("detection_id", RuleHashing.detectionId(evaluation.eventId, ordered.map(_.ruleId)))
     root.put("rule_id", head.ruleId)
-    root.put("engine", engine)
+    root.put("engine", head.engine)   // 걸릴 때 규칙에서 함께 담아 둔 값 — 알림마다 규칙판을 다시 훑지 않는다
     root.put("source_type", evaluation.sourceType)
     root.put("priority", head.priority)
 
@@ -210,7 +205,7 @@ object MinimalMatcher {
           if (ev.failed.isEmpty) None
           else Some(ev.failed.map(f => s"${f.ruleId}: ${f.reason}").mkString(" / "))
         DetectOutcome(
-          alert = alertJson(ev, ruleSet, Instant.ofEpochMilli(detectedAtMillis)),
+          alert = alertJson(ev, Instant.ofEpochMilli(detectedAtMillis)),
           ruleError = error,
           matched = ev.matched.map(m => MatchedRule(m.ruleId, m.priority, m.groupName, m.groupValue))
         )
