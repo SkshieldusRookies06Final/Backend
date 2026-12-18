@@ -55,28 +55,46 @@ object MinimalMatcher {
    * 이벤트 하나를 대조한 결과 — 평가 UDF가 Spark에 돌려주는 구조체(`struct`)다.
    *
    * - `alert`: 걸린 규칙이 있으면 `alerts.new`에 쓸 탐지 결과 JSON, 없으면 null
+   * - `alertKey`: `alert`의 Kafka 키(`대표 규칙 번호|그룹 값`). `alert`가 있을 때만 있다
    * - `ruleError`: 평가 오류가 있으면 사유(규칙 번호: 이유), 없으면 null — 있으면 그 이벤트를 `RULE_ERROR` DLQ로 보낸다(T-004)
+   * - `sourceType`: 이벤트의 `source_type` — DLQ 메시지의 키. 이벤트를 읽을 수 없거나 값이 없으면 null
    * - `matched`: 걸린 규칙 목록(규칙 번호 순)
+   *
+   * 키를 여기서 만드는 이유: 이벤트를 이미 한 번 읽었으니, Spark 쪽에서 알림 JSON이나 원본 이벤트를
+   * `get_json_object`로 다시 파싱하지 않게 하려는 것이다. 알림 JSON의 모양이 바뀌어도 키는 영향을 받지 않는다.
    *
    * 알림과 오류가 함께 있을 수 있다(한 규칙은 걸리고 다른 규칙은 오류). 그때는 둘 다 쓴다 — 걸린 규칙의 알림을 버리지 않고,
    * 오류 난 규칙 때문에 그 이벤트를 DLQ에도 남긴다.
    */
-  final case class DetectOutcome(alert: Option[String], ruleError: Option[String], matched: Seq[MatchedRule])
+  final case class DetectOutcome(
+    alert: Option[String],
+    alertKey: Option[String],
+    ruleError: Option[String],
+    sourceType: Option[String],
+    matched: Seq[MatchedRule]
+  )
 
   private def mapper: ObjectMapper = Holder.mapper
   private object Holder { val mapper: ObjectMapper = new ObjectMapper() }
 
 
   /** 이벤트 JSON을 읽어 모든 규칙에 대어 본다. 읽을 수 없거나 event_id가 없으면 Left(이유). */
-  def evaluate(ruleSet: RuleSet, eventJson: String): Either[String, EventEvaluation] = {
+  def evaluate(ruleSet: RuleSet, eventJson: String): Either[String, EventEvaluation] =
+    readEvent(eventJson).flatMap(evaluateEvent(ruleSet, _))
+
+  /** 이벤트 JSON 문자열을 객체로 읽는다. 비었거나 JSON 객체가 아니면 Left(이유). */
+  private def readEvent(eventJson: String): Either[String, JsonNode] = {
     if (eventJson == null || eventJson.trim.isEmpty) return Left("이벤트 값이 비었다")
 
     val event: JsonNode =
       try mapper.readTree(eventJson)
       catch { case e: Exception => return Left(s"이벤트가 JSON으로 읽히지 않는다: ${e.getMessage}") }
 
-    if (event == null || !event.isObject) return Left("이벤트가 JSON 객체가 아니다")
+    if (event == null || !event.isObject) Left("이벤트가 JSON 객체가 아니다") else Right(event)
+  }
 
+  /** 읽어 둔 이벤트 객체를 모든 규칙에 대어 본다. event_id가 없으면 Left(이유). */
+  private def evaluateEvent(ruleSet: RuleSet, event: JsonNode): Either[String, EventEvaluation] = {
     val eventId = scalarTextOrEmpty(event.get("event_id"))
     if (eventId.isEmpty)
       return Left("event_id 가 없다 — 탐지 결과의 detection_id를 만들 수 없다")
@@ -198,18 +216,42 @@ object MinimalMatcher {
    * DLQ에 남긴다(「처리에 실패한 메시지는 버리지 않는다」).
    */
   def detect(ruleSet: RuleSet, eventJson: String, detectedAtMillis: Long): DetectOutcome =
-    evaluate(ruleSet, eventJson) match {
-      case Left(reason) => DetectOutcome(alert = None, ruleError = Some(s"이벤트를 대조할 수 없다: $reason"), matched = Seq.empty)
-      case Right(ev) =>
-        val error =
-          if (ev.failed.isEmpty) None
-          else Some(ev.failed.map(f => s"${f.ruleId}: ${f.reason}").mkString(" / "))
-        DetectOutcome(
-          alert = alertJson(ev, Instant.ofEpochMilli(detectedAtMillis)),
-          ruleError = error,
-          matched = ev.matched.map(m => MatchedRule(m.ruleId, m.priority, m.groupName, m.groupValue))
-        )
+    readEvent(eventJson) match {
+      case Left(reason) => unreadable(reason, sourceType = None)
+      case Right(event) =>
+        // event_id가 없어 대조하지 못해도 source_type은 읽을 수 있다 — DLQ 키로 쓴다
+        val sourceType = optionalScalarText(event.get("source_type"))
+        evaluateEvent(ruleSet, event) match {
+          case Left(reason) => unreadable(reason, sourceType)
+          case Right(ev) =>
+            val error =
+              if (ev.failed.isEmpty) None
+              else Some(ev.failed.map(f => s"${f.ruleId}: ${f.reason}").mkString(" / "))
+            DetectOutcome(
+              alert = alertJson(ev, Instant.ofEpochMilli(detectedAtMillis)),
+              alertKey = ev.matched.headOption.map(alertKey),
+              ruleError = error,
+              sourceType = sourceType,
+              matched = ev.matched.map(m => MatchedRule(m.ruleId, m.priority, m.groupName, m.groupValue))
+            )
+        }
     }
+
+  /** 대조할 수 없는 이벤트 — 알림 없이 평가 오류로 돌려 DLQ에 남긴다. */
+  private def unreadable(reason: String, sourceType: Option[String]): DetectOutcome =
+    DetectOutcome(
+      alert = None,
+      alertKey = None,
+      ruleError = Some(s"이벤트를 대조할 수 없다: $reason"),
+      sourceType = sourceType,
+      matched = Seq.empty
+    )
+
+  /**
+   * 알림의 Kafka 키 — `대표 규칙 번호|그룹 값`. 같은 규칙 · 같은 그룹의 알림이 같은 파티션에 모인다
+   * (쓰는 순서까지 보장하지는 않는다). 대표 규칙은 `alertJson`과 같은 것(걸린 것 가운데 첫 번째)을 쓴다.
+   */
+  def alertKey(head: RuleMatch): String = s"${head.ruleId}|${head.groupValue}"
 
 
   /** 스칼라를 문자열로. 숫자는 꼬리 0 · 지수 표기 없이(22.0 → "22") — 평가기와 같은 규칙을 쓴다. */

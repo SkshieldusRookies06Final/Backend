@@ -199,4 +199,33 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
     MinimalMatcher.detect(set, "{not json", 0L).ruleError.isDefined shouldBe true
     MinimalMatcher.detect(set, """{"source_type": "cloudtrail"}""", 0L).ruleError.isDefined shouldBe true // event_id 없음
   }
+
+  // ---------------------------------------------------------------------------
+  // 3. Kafka 키 — UDF가 만든 값을 그대로 쓴다(알림 JSON · 원본 이벤트를 다시 파싱하지 않는다)
+  // ---------------------------------------------------------------------------
+
+  "Kafka 키" should "알림 키는 `대표 규칙 번호|그룹 값`이고, 알림 JSON의 rule_id · group 값과 같다" in {
+    val (alerts, _) = runBatch(Vector(RawRule), Seq(good("e-key")))
+
+    alerts.size shouldBe 1
+    val (key, value) = alerts.head
+    key shouldBe "R-004|user-e-key"                                   // RawRule 의 group_by = user
+    val alert = mapper.readTree(value)
+    key shouldBe alert.get("rule_id").asText() + "|" + alert.get("group").get("value").asText()
+  }
+
+  it should "event_id 가 없어 대조하지 못한 이벤트도 DLQ 키는 source_type 이다" in {
+    val noEventId = """{"source_type": "cloudtrail", "event_name": "AttachUserPolicy"}"""
+    val (_, dlq) = runBatch(Vector(RawRule), Seq(noEventId))
+
+    dlq.map(_._1) shouldBe Vector("cloudtrail")
+  }
+
+  it should "JSON으로 읽히지 않는 이벤트는 DLQ 키가 없다(null)" in {
+    val (_, dlq) = runBatch(Vector(RawRule), Seq("{not json"))
+
+    dlq.size shouldBe 1
+    dlq.head._1 shouldBe null
+    mapper.readTree(dlq.head._2).get("original").asText() shouldBe "{not json"
+  }
 }

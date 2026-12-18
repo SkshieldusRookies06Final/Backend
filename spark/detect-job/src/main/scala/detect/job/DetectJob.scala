@@ -6,7 +6,7 @@ import detect.matcher.MinimalMatcher
 import detect.model.RuleSet
 import detect.runtime.{KafkaIO, RuleBroadcaster, SparkSessions}
 import org.apache.spark.sql.DataFrame
-import org.apache.spark.sql.functions.{col, concat_ws, get_json_object, lit, struct, to_json, udf}
+import org.apache.spark.sql.functions.{col, lit, struct, to_json, udf}
 import org.apache.spark.sql.streaming.Trigger
 
 /**
@@ -65,9 +65,8 @@ object DetectJob {
       val alerts = evaluated
         .where(col("out.alert").isNotNull)                   // 걸린 규칙이 없는 이벤트는 알림이 없다
         .select(
-          // 키: 같은 규칙 · 같은 그룹의 알림이 같은 Kafka 파티션에 모이게 한다(쓰는 순서까지 보장하지는 않는다)
-          concat_ws("|", get_json_object(col("out.alert"), "$.rule_id"), get_json_object(col("out.alert"), "$.group.value"))
-            .as("key"),
+          // 키: `대표 규칙 번호|그룹 값` — UDF가 이벤트를 대조하면서 만들어 둔 값(MinimalMatcher.alertKey)
+          col("out.alertKey").as("key"),
           col("out.alert").as("value")
         )
 
@@ -76,7 +75,7 @@ object DetectJob {
       val ruleErrors = evaluated
         .where(col("out.ruleError").isNotNull)
         .select(
-          get_json_object(col("json"), "$.source_type").as("key"),
+          col("out.sourceType").as("key"),   // UDF가 이미 읽은 source_type — 원본 이벤트를 다시 파싱하지 않는다
           to_json(struct(lit(DlqStage).as("stage"), lit(RuleErrorCode).as("reason"), col("json").as("original"))).as("value")
         )
 
