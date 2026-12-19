@@ -261,3 +261,62 @@ def test_collect_cloudtrail_sample_normalizes():
     check_event_schema(events)
 
     pytest.xfail("정규화 전 DLQ 토픽이 없어 DLQ 0건 조건을 확인할 수 없음")
+
+# 보안 그룹에 인바운드를 더한 기록의 원본을 만듦. 요청 값만 바꿔 넣음
+def make_sg_ingress_log(run_id, request_parameters):
+    record = {
+        "eventID": run_id,
+        "eventTime": "2026-12-17T00:00:00Z",
+        "eventName": "AuthorizeSecurityGroupIngress",
+        "eventSource": "ec2.amazonaws.com",
+        "awsRegion": "ap-northeast-2",
+        "sourceIPAddress": "192.0.2.10",
+        "requestParameters": request_parameters,
+    }
+    return json.dumps(record).encode("utf-8")
+
+# 보안 그룹에서 연 포트가 정규화 결과의 dst_port에 들어가는지 확인
+def test_collect_sg_ingress_port_is_extracted():
+    run_id = uuid4().hex
+
+    # (원본, dst_port에 나와야 할 값)
+    samples = [
+        # 지금 호출 방식. 규칙이 ipPermissions.items에 들어 있음
+        (make_sg_ingress_log(run_id, {"ipPermissions": {"items": [
+            {"ipProtocol": "tcp", "fromPort": 22, "toPort": 22},
+            {"ipProtocol": "tcp", "fromPort": 443, "toPort": 443},
+        ]}}), [22, 443]),
+        # 옛 호출 방식. 포트가 requestParameters 바로 아래에 있음
+        (make_sg_ingress_log(run_id, {
+            "ipPermissions": {}, "ipProtocol": "tcp", "fromPort": 22, "toPort": 22,
+        }), [22]),
+        # 모든 프로토콜을 연 기록. 포트가 없어 null로 남음
+        (make_sg_ingress_log(run_id, {"ipPermissions": {"items": [
+            {"ipProtocol": "-1"},
+        ]}}), None),
+    ]
+
+    producer = Producer({"bootstrap.servers": KAFKA})
+    consumer = Consumer({
+        "bootstrap.servers": KAFKA,
+        "group.id": f"test-normalize-{run_id}",
+        "enable.auto.commit": False,
+        "allow.auto.create.topics": False,
+    })
+
+    try:
+        # 보내기 전에 정규화 토픽의 읽기 시작 위치를 지정
+        consumer.assign(normalized_end_offsets(consumer))
+        for raw, _ in samples:    # 보낼 때는 원본만 사용
+            send_raw_log(producer, raw, 1)
+        events = read_normalized_events(consumer, run_id, len(samples))
+    finally:
+        consumer.close()    # 테스트가 실패해도 연결을 닫음
+
+    # 나온 순서와 상관없이 원본으로 짝을 찾음
+    events_by_raw = {event["raw"]: event for event in events}
+
+    for raw, expected_ports in samples:
+        assert events_by_raw[raw.decode("utf-8")]["dst_port"] == expected_ports
+
+    check_event_schema(events)    # 필드 26개와 공통 검사도 같이 확인
