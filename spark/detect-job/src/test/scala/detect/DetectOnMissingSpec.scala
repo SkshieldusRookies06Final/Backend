@@ -154,7 +154,7 @@ final class DetectOnMissingSpec extends AnyFlatSpec with Matchers with BeforeAnd
     val writeDlq: DetectJob.DlqWrite = (df: DataFrame, _: Long) => df.collect().foreach((r: Row) => dlq += r.getString(1))
     val noUserType = event("e-missing")(_.put("event_name", "ListBuckets")) // user_type 없음
 
-    try DetectJob.processBatch({ val rules = new RuleRefresher(loader, 60000L); rules.tick(); rules }, broadcaster, spark.createDataset(Seq(noUserType)).toDF("json"), 0L, write, writeDlq)
+    try DetectJob.processBatch({ val rules = new RuleRefresher(loader); rules.tick(); rules }, broadcaster, spark.createDataset(Seq(noUserType)).toDF("json"), 0L, write, writeDlq)
     finally broadcaster.release()
 
     alerts shouldBe empty

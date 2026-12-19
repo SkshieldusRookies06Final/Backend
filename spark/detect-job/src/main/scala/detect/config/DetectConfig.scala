@@ -22,7 +22,6 @@ final case class DetectConfig(
    triggerInterval: String,       // 몇 초마다 Kafka를 확인해서 마이크로배치를 한 번씩 돌릴지 정하는 실행 주기
    startingOffsets: String,       // 체크포인트가 비어 있는 완전 첫 실행일 때, 읽을 Kafka의 지점
    ruleWaitMillis: Long,          // 앱을 처음 켰는데 규칙 DB가 안 닿을 때(콜드 스타트), 이벤트를 버리지 않고 최대 몇 ms까지 기다리며 재시도할지 정하는 대기 한도
-   ruleSafetyReloadMillis: Long,  // 신호가 없어도 이만큼 지나면 규칙을 한 번 다시 읽는다(신호를 놓쳤을 때의 안전망)
    logLevel: String,              // Spark 프레임워크 자체의 로그 출력 레벨(INFO·WARN·ERROR)을 제어
    maxOffsetsPerTrigger: Long,    // 마이크로배치 한 번에 Kafka에서 최대 몇 건까지 읽을지 — 잠겼다 켰을 때 밀린 로그가 몰려 메모리가 터지는(OOM) 일을 막는다
    failOnDataLoss: Boolean        // Kafka가 오프셋 구간을 이미 지워 읽을 수 없을 때(데이터 유실) 작업을 실패시킬지, 건너뛰고 계속할지
@@ -34,7 +33,7 @@ final case class DetectConfig(
        |  규칙 DB           : ${db.describe}
        |  체크포인트         : $checkpointDir
        |  트리거            : $triggerInterval (startOffsets=$startingOffsets)
-       |  규칙대기한도       : ${ruleWaitMillis}ms (안전망 재읽기 ${ruleSafetyReloadMillis}ms마다)
+       |  규칙대기한도       : ${ruleWaitMillis}ms
        |  배치당 최대 읽기    : ${maxOffsetsPerTrigger}건 (failOnDataLoss=$failOnDataLoss)
        |  """.stripMargin
 
@@ -42,7 +41,7 @@ final case class DetectConfig(
   override def toString: String =
     s"DetectConfig(master=$master, kafkaBootstrap=$kafkaBootstrap, sourceTopic=$sourceTopic, alertTopic=$alertTopic, dlqTopic=$dlqTopic, commandTopic=$commandTopic, " +
       s"db=${db.describe}, checkpointDir=$checkpointDir, triggerInterval=$triggerInterval, startingOffsets=$startingOffsets, " +
-      s"ruleWaitMillis=$ruleWaitMillis, ruleSafetyReloadMillis=$ruleSafetyReloadMillis, logLevel=$logLevel, maxOffsetsPerTrigger=$maxOffsetsPerTrigger, " +
+      s"ruleWaitMillis=$ruleWaitMillis, logLevel=$logLevel, maxOffsetsPerTrigger=$maxOffsetsPerTrigger, " +
       s"failOnDataLoss=$failOnDataLoss, password=***)"
 }
 
@@ -131,7 +130,6 @@ object DetectConfig {
       triggerInterval = getTrigger("DETECT_TRIGGER", "5 seconds"),
       startingOffsets = getStartingOffsets("DETECT_STARTING_OFFSETS", "earliest"),
       ruleWaitMillis = getLong("DETECT_RULE_WAIT_SECONDS", 60, 1, 3600) * 1000L,
-      ruleSafetyReloadMillis = getLong("DETECT_RULE_SAFETY_RELOAD_SECONDS", 300, 10, 86400) * 1000L,
       logLevel = getOneOf("DETECT_LOG_LEVEL", "WARN", ValidLogLevels, _.toUpperCase(Locale.ROOT)),
       maxOffsetsPerTrigger = getLong("DETECT_MAX_OFFSETS_PER_TRIGGER", 10000, 1),
       failOnDataLoss = getBool("DETECT_FAIL_ON_DATA_LOSS", true)

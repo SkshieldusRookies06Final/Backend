@@ -11,7 +11,7 @@ import org.apache.spark.sql.functions.{col, lit, struct, to_json, udf}
 import org.apache.spark.sql.streaming.Trigger
 
 /**
- * 규칙은 **신호가 오거나 안전망 주기가 지났을 때만** 드라이버가 다시 읽는다(`RuleRefresher`). 배치는 DB를 읽지 않는다.
+ * 규칙은 **시작할 때 한 번, 그 뒤로는 규칙 변경 신호(`rules_changed`)를 받았을 때만** 드라이버가 다시 읽는다(`RuleRefresher`). 배치는 DB를 읽지 않는다.
  * 브로드캐스트(executor로 규칙을 내려보내는 일)는 **배치 시작 때, 서명이 바뀌었을 때만** 한다.
  */
 object DetectJob {
@@ -113,11 +113,12 @@ object DetectJob {
     if (set.isEmpty)
       AlarmSink.logger.warn(s"[start] ${DetectJob.emptyRuleReason(set)}")
 
-    // 규칙 변경 신호 · 안전망 주기로만 다시 읽는다 — 읽는 일은 백그라운드 스레드가 하고 배치는 기다리지 않는다
-    val refresher = new RuleRefresher(loader, config.ruleSafetyReloadMillis)
+    // 규칙 변경 신호로만 다시 읽는다 — 읽는 일은 백그라운드 스레드가 하고 배치는 기다리지 않는다
+    val refresher = new RuleRefresher(loader)
     refresher.start()
 
-    // 명령 토픽 — rules_changed 신호가 오면 다음 tick에 다시 읽게 한다. 이 질의가 죽어도 안전망 주기가 남는다
+    // 명령 토픽 — rules_changed 신호가 오면 다음 tick에 다시 읽게 한다.
+    // 신호 말고는 다시 읽을 길이 없으므로 이 질의가 죽으면 작업 전체를 멈춘다(아래 awaitAnyTermination) — 다시 뜨면 시작할 때 규칙을 읽는다
     val commandQuery = KafkaIO.commandSource(spark, config).writeStream
       .foreachBatch { (commands: DataFrame, batchId: Long) =>
         val signals = commands.collect().count(row => RuleCommands.isRulesChanged(row.getString(0)))
@@ -169,7 +170,8 @@ object DetectJob {
       .trigger(Trigger.ProcessingTime(config.triggerInterval))
       .start()
 
-    try query.awaitTermination()
+    // 탐지 질의든 명령 질의든 하나라도 끝나면 멈춘다 — 명령 질의만 죽은 채 옛 규칙으로 조용히 탐지하지 않게
+    try spark.streams.awaitAnyTermination()
     finally {
       refresher.stop()
       commandQuery.stop()

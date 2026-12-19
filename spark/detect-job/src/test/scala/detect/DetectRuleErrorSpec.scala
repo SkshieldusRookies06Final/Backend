@@ -93,7 +93,7 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
     val dlq         = mutable.ArrayBuffer.empty[(String, String)]
     val write: DetectJob.AlertWrite  = (df: DataFrame, _: Long) => df.collect().foreach((r: Row) => alerts += ((r.getString(0), r.getString(1))))
     val writeDlq: DetectJob.DlqWrite = (df: DataFrame, _: Long) => df.collect().foreach((r: Row) => dlq += ((r.getString(0), r.getString(1))))
-    try DetectJob.processBatch({ val rules = new RuleRefresher(loader, 60000L); rules.tick(); rules }, broadcaster, spark.createDataset(events).toDF("json"), 0L, write, writeDlq)
+    try DetectJob.processBatch({ val rules = new RuleRefresher(loader); rules.tick(); rules }, broadcaster, spark.createDataset(events).toDF("json"), 0L, write, writeDlq)
     finally broadcaster.release()
     (alerts.toVector, dlq.toVector)
   }

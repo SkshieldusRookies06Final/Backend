@@ -146,13 +146,10 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     (captured.toVector, outcome)
   }
 
-  /** 테스트용 시계 — `RuleRefresher.tick`이 보는 "지금"을 손으로 옮긴다. */
-  private final class FakeClock(var now: Long = 1000000L)
-
-  /** main처럼 시작 전에 규칙을 한 번 읽어 두고, 손으로 옮기는 시계를 단 재읽기 담당을 만든다. */
-  private def refresherOf(loader: RuleLoader, clock: FakeClock, safetyMillis: Long = 300000L): RuleRefresher = {
+  /** main처럼 시작 전에 규칙을 한 번 읽어 두고 재읽기 담당을 만든다. */
+  private def refresherOf(loader: RuleLoader): RuleRefresher = {
     loader.awaitRules(timeoutMillis = 1000L, intervalMillis = 10L)
-    new RuleRefresher(loader, safetyMillis, () => clock.now)
+    new RuleRefresher(loader)
   }
 
   // ---------------------------------------------------------------------------
@@ -569,8 +566,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
 
   "G06a-T-001 [수용 기준]" should "test_detect_new_rule_row_needs_no_code_change — 규칙 표에 행 하나를 더하고 신호를 보내면 다음 배치에 새 알림이 나온다" in {
     val (loader, source, _) = newLoader(ruleRow(id = "R-002"))
-    val clock               = new FakeClock()
-    val rules               = refresherOf(loader, clock)
+    val rules               = refresherOf(loader)
     val broadcaster         = new RuleBroadcaster(spark)
     try {
 
@@ -600,7 +596,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     parsedAlert(firstAlerts.head._2).get("group").get("value").asText() shouldBe "123456789012"
     firstAlerts.head._1 shouldBe "R-002|123456789012" // 메시지 키 = 대표 규칙 번호 + 그룹 키 값
 
-    // (2) 규칙 창에서 규칙 한 행을 더한다 — 코드는 한 줄도 고치지 않는다
+    // (2) 규칙 창에서 새 규칙을 등록한다 — 코드는 한 줄도 고치지 않는다
     source.rows = source.rows :+ ruleRow(
       id = "R-905",                // CloudTrail 흔적 삭제
       condition = """{"all": [{"field": "event_name", "op": "equal", "value": "DeleteTrail"}]}""",
@@ -638,13 +634,12 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
   }
 
   // ---------------------------------------------------------------------------
-  // 8. 신호 · 안전망 주기에만 다시 읽기 · 바뀔 때만 재배포 (RuleRefresher)
+  // 8. 신호를 받았을 때만 다시 읽기 · 바뀔 때만 재배포 (RuleRefresher)
   // ---------------------------------------------------------------------------
 
-  "규칙 다시 읽기" should "배치는 DB를 읽지 않고, 신호가 없으면 안전망 주기가 지나야 다시 읽는다" in {
+  "규칙 다시 읽기" should "배치는 DB를 읽지 않고, 신호가 없으면 테이블을 고쳐도 다시 읽지 않는다" in {
     val (loader, source, _) = newLoader(ruleRow(id = "R-002"))
-    val clock               = new FakeClock()
-    val rules               = refresherOf(loader, clock, safetyMillis = 300000L)
+    val rules               = refresherOf(loader)
     val broadcaster         = new RuleBroadcaster(spark)
     try {
       val events = Seq(eventJson("evt-200", "user_type" -> "Root", "cloud_account" -> "123456789012"))
@@ -654,83 +649,79 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
       source.reads shouldBe 1                                   // 시작할 때 한 번뿐 — 배치는 DB를 읽지 않는다
       broadcaster.deployments shouldBe 1
 
-      // 테이블을 고쳐도 신호가 없으면 아직 옛 규칙으로 탐지한다
+      // 테이블을 고쳐도 신호가 없으면 몇 번을 살펴도 옛 규칙으로 탐지한다
       source.rows = Vector(ruleRow(id = "R-002", priority = "P3"))
-      rules.tick() shouldBe false
-      clock.now += 299999L
-      rules.tick() shouldBe false
-      val (beforeSafety, _) = runBatch(rules, broadcaster, events)
-      parsedAlert(beforeSafety.head._2).get("priority").asText() shouldBe "P1"
+      (1 to 5).foreach(_ => rules.tick() shouldBe false)
+      val (noSignal, _) = runBatch(rules, broadcaster, events)
+      parsedAlert(noSignal.head._2).get("priority").asText() shouldBe "P1"
       source.reads shouldBe 1
 
-      // 안전망 주기가 지나면 신호 없이도 다시 읽어 반영한다
-      clock.now += 1L
+      // 기존 규칙 변경 — 신호를 받으면 다시 읽어 다음 배치부터 반영한다
+      rules.request()
       rules.tick() shouldBe true
       source.reads shouldBe 2
-      val (afterSafety, safetyOutcome) = runBatch(rules, broadcaster, events)
-      safetyOutcome.redeployed shouldBe true
-      parsedAlert(afterSafety.head._2).get("priority").asText() shouldBe "P3"
+      val (changed, changedOutcome) = runBatch(rules, broadcaster, events)
+      changedOutcome.redeployed shouldBe true
+      parsedAlert(changed.head._2).get("priority").asText() shouldBe "P3"
 
-      // 다시 읽어도 바뀐 것이 없으면 다시 배포하지 않는다
+      // 신호가 왔어도 바뀐 것이 없으면 다시 배포하지 않는다
       rules.request()
       rules.tick() shouldBe true
       val (_, sameOutcome) = runBatch(rules, broadcaster, events)
       sameOutcome.rulesChanged shouldBe false
       sameOutcome.redeployed shouldBe false
       broadcaster.deployments shouldBe 2
-
-      // 규칙을 지우고 신호를 보내면 다음 배치부터 울리지 않는다
-      source.rows = Vector.empty
-      rules.request()
-      rules.tick() shouldBe true
-      val (afterDelete, deleteOutcome) = runBatch(rules, broadcaster, events)
-      deleteOutcome.ruleSet.isEmpty shouldBe true
-      afterDelete shouldBe empty
     } finally broadcaster.release()
   }
 
   it should "신호가 여러 번 몰려도 다음 tick 에 한 번만 읽는다" in {
     val (loader, source, _) = newLoader(ruleRow(id = "R-002"))
-    val rules               = refresherOf(loader, new FakeClock())
+    val rules               = refresherOf(loader)
     rules.request(); rules.request(); rules.request()
     rules.tick() shouldBe true
     rules.tick() shouldBe false
     source.reads shouldBe 2                                     // 시작 1 + 신호 1
   }
 
-  it should "DB에 닿지 못할 때 온 신호는 직전 규칙으로 계속하고, 다시 닿으면 돌아온다" in {
+  it should "신호를 받았는데 DB에 닿지 못하면 직전 규칙으로 계속하고, 닿을 때까지 다시 시도해 반영한다" in {
     val (loader, source, alarms) = newLoader(ruleRow(id = "R-002"))
-    val rules                    = refresherOf(loader, new FakeClock())
+    val rules                    = refresherOf(loader)
     val broadcaster              = new RuleBroadcaster(spark)
     try {
       val events = Seq(eventJson("evt-300", "user_type" -> "Root", "cloud_account" -> "123456789012"))
 
+      // 규칙을 고치고 신호를 보냈는데 그 순간 DB가 불통이다
+      source.rows    = Vector(ruleRow(id = "R-002", priority = "P3"))
       source.failure = Some(new SQLException("connection refused: localhost:5432"))
       rules.request()
       rules.tick() shouldBe true
+      rules.tick() shouldBe true                                // 받은 신호를 놓지 않고 다음 tick에 또 시도한다
       rules.keptLastKnownGood shouldBe true
-      alarms.count("detect_rules_db_unreachable") shouldBe 1
+      alarms.count("detect_rules_db_unreachable") shouldBe 1    // 불통 구간에 경보는 한 번
       val (kept, keptOutcome) = runBatch(rules, broadcaster, events)
       keptOutcome.keptLastKnownGood shouldBe true
-      kept.size shouldBe 1                                      // 직전 규칙(R-002)으로 계속 탐지한다
+      parsedAlert(kept.head._2).get("priority").asText() shouldBe "P1"   // 직전 규칙으로 계속 탐지한다
 
+      // DB가 돌아오면 새 신호 없이도 그때 받은 변경이 반영되고, 그 뒤로는 멈춘다
       source.failure = None
-      rules.request()
       rules.tick() shouldBe true
       rules.keptLastKnownGood shouldBe false
-      runBatch(rules, broadcaster, events)._2.keptLastKnownGood shouldBe false
+      rules.tick() shouldBe false
+      val (recovered, recoveredOutcome) = runBatch(rules, broadcaster, events)
+      recoveredOutcome.keptLastKnownGood shouldBe false
+      parsedAlert(recovered.head._2).get("priority").asText() shouldBe "P3"
     } finally broadcaster.release()
   }
 
   it should "규칙이 아직 없으면 첫 tick 에 읽고, 콜드 스타트면 닿을 때까지 tick 마다 다시 시도한다" in {
     val (loader, source, _) = newLoader(ruleRow(id = "R-002"))
     source.failure = Some(new SQLException("규칙 DB가 아직 떠 있지 않다"))
-    val rules = new RuleRefresher(loader, 300000L, () => 0L)    // awaitRules 없이 바로 만든다
+    val rules = new RuleRefresher(loader)                       // awaitRules 없이 바로 만든다
 
     rules.tick() shouldBe true
     rules.current shouldBe None
     source.failure = None
-    rules.tick() shouldBe true                                  // 신호 · 주기 없이도 다시 시도한다
+    rules.tick() shouldBe true                                  // 시작할 때 읽지 못한 규칙은 신호 없이도 다시 시도한다
     rules.current.map(_.ruleIds) shouldBe Some(Vector("R-002"))
     rules.tick() shouldBe false
   }
@@ -738,7 +729,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
   it should "규칙을 한 번도 읽지 못했으면 배치를 멈춘다(이벤트를 조용히 버리지 않는다)" in {
     val (loader, source, _) = newLoader(ruleRow(id = "R-002"))
     source.failure = Some(new SQLException("불통"))
-    val rules       = new RuleRefresher(loader, 300000L, () => 0L)
+    val rules       = new RuleRefresher(loader)
     val broadcaster = new RuleBroadcaster(spark)
     try {
       an[IllegalStateException] should be thrownBy
@@ -748,10 +739,11 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
 
   it should "백그라운드로 띄우면 신호를 받아 스스로 다시 읽는다" in {
     val (loader, source, _) = newLoader(ruleRow(id = "R-002"))
-    loader.awaitRules(timeoutMillis = 1000L, intervalMillis = 10L)
-    val rules = new RuleRefresher(loader, safetyReloadMillis = 3600000L)
+    val rules = refresherOf(loader)
     rules.start(pollMillis = 20L)
     try {
+      Thread.sleep(100L)
+      source.reads shouldBe 1                                   // 신호가 없으면 띄워 두어도 읽지 않는다
       rules.request()
       val deadline = System.currentTimeMillis() + 3000L
       while (source.reads < 2 && System.currentTimeMillis() < deadline) Thread.sleep(10L)

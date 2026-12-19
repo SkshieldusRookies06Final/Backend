@@ -13,20 +13,10 @@ class DetectConfigSpec extends AnyFunSuite with Matchers {
     c.ruleWaitMillis shouldBe 60000L
     c.startingOffsets shouldBe "earliest"
     c.commandTopic shouldBe "kafka.command"        // 임시 이름 — 배포 설정으로 바꾼다
-    c.ruleSafetyReloadMillis shouldBe 300000L      // 신호가 없어도 5분마다 한 번은 다시 읽는다
   }
 
-  test("명령 토픽 이름과 안전망 주기는 환경 변수로 바꾼다") {
-    val c = DetectConfig.fromEnv(base ++ Map("DETECT_COMMAND_TOPIC" -> "detect.commands", "DETECT_RULE_SAFETY_RELOAD_SECONDS" -> "60"))
-    c.commandTopic shouldBe "detect.commands"
-    c.ruleSafetyReloadMillis shouldBe 60000L
-  }
-
-  test("안전망 주기가 10초보다 짧으면 키 이름과 함께 거부된다") {
-    val e = intercept[IllegalArgumentException] {
-      DetectConfig.fromEnv(base + ("DETECT_RULE_SAFETY_RELOAD_SECONDS" -> "5"))
-    }
-    e.getMessage should include("DETECT_RULE_SAFETY_RELOAD_SECONDS")
+  test("명령 토픽 이름은 환경 변수로 바꾼다") {
+    DetectConfig.fromEnv(base + ("DETECT_COMMAND_TOPIC" -> "detect.commands")).commandTopic shouldBe "detect.commands"
   }
 
   test("DB 타임아웃 0은 키 이름과 함께 거부된다") {

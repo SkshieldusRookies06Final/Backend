@@ -45,7 +45,7 @@ object KafkaIO {
       .option("kafka.bootstrap.servers", config.kafkaBootstrap)
       .option("subscribe", config.commandTopic)
       .option("startingOffsets", "latest")
-      .option("failOnDataLoss", "false")   // 신호는 잃어도 안전망 주기가 메운다 — 신호 때문에 탐지를 멈추지 않는다
+      .option("failOnDataLoss", "false")   // 지워진 구간의 신호 때문에 탐지를 멈추지 않는다 — 신호는 "다시 읽어라"뿐이라 다음 신호 한 번이면 같은 결과가 된다
       .load()
       .selectExpr("CAST(value AS STRING) AS value")
 
