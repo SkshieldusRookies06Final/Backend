@@ -2,7 +2,6 @@ package detect.config
 
 /**
  * 규칙 DB(PostgreSQL) 접속 정보 묶음
- *
  * 탐지 엔진은 규칙을 DB에서 읽기만 하므로, 여기 담을 것은 "어디에 · 누구로 · 얼마나 기다리며 붙을지"뿐이다.
  */
 final case class DbSettings

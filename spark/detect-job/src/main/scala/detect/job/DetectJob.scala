@@ -13,10 +13,9 @@ import org.apache.spark.sql.streaming.Trigger
 /**
  * 규칙은 일정 시간마다가 아니라 **매 마이크로배치마다** 다시 로드한다.
  * 다만 브로드캐스트(executor로 규칙을 내려보내는 일)는 **서명이 바뀌었을 때만** 한다.
- * 여기서 서명이란, DB 규칙 행을 다 읽어 id순으로 정리해서 만든 SHA-256 해시다.
  */
 object DetectJob {
-  /** 데이터 형태 지정 */
+  /**  배치 결과를 내보내는 함수의 모양 — 운영 : Kafka(kafkaWriter), 테스트 : 메모리 */
   type AlertWrite = (DataFrame, Long) => Unit
   type DlqWrite = (DataFrame, Long) => Unit
 

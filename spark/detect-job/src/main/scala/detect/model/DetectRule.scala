@@ -2,16 +2,7 @@ package detect.model
 
 import java.time.Instant
 
-/** 탐지룰의 기본 형태
- * @param id
- * @param engine
- * @param sourceTypes
- * @param condition
- * @param onMissing ---------------------- 조건의 필드가 점검해야하는 조건에 없을 때 어떻게 할지 — 지금은 `skip`(걸리지 않은 것으로 본다)
- * @param priority ----------------------- 위험 등급 — P1 · P2 · P3. 알림의 우선순위와 대표 규칙 정렬에 쓰인다
- * @param groupBy ------------------------ 그룹 키로 삼을 이벤트 필드 이름 — 같은 값끼리 묶어 볼 때 쓴다
- * @param updatedAt ---------------------- DB에서 마지막으로 고친 시각 — 서명에는 넣지 않고, 규칙셋이 바뀐 배치의 로그에 남긴다
- */
+
 final case class DetectRule(
     id: String,                            // 규칙 번호 — `R-` + 숫자 세 자리(예: `R-002`). 알림의 rule_id가 된다
     engine: String,                        // 어느 방식으로 대조할지 — 지금은 `simple` · `threshold` 둘뿐
@@ -50,11 +41,8 @@ object DetectRule {
   sealed trait Operator extends Serializable { def name: String }
 
   object Operator {
-    /** 값 전체가 같다(부분 문자열 아님). 숫자는 `22.0` → `"22"`로 맞춰 둔다. */
-    final case class Equal(value: String) extends Operator { val name = "equal" }
-
-    /** 값이 목록 가운데 하나와 같다. 같은 필드의 "여럿 가운데 하나"를 한 줄로 적는다. */
-    final case class In(values: Vector[String]) extends Operator { val name = "in" }
+    final case class Equal(value: String) extends Operator { val name = "equal" }               // Equl => 값이 동일한지 체크한다.
+    final case class In(values: Vector[String]) extends Operator { val name = "in" }            // In   => 값이 목록 가운데 하나와 같다
 
     /** 문자열 값 안에 적은 글자가 들어 있다. */
     final case class Contains(value: String) extends Operator { val name = "contains" }

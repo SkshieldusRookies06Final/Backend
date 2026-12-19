@@ -5,6 +5,7 @@ import org.apache.spark.sql.streaming.Trigger
 import java.util.Locale
 import scala.collection.mutable.ListBuffer
 import scala.util.Try
+
 /**
  * 탐지 모델의 실행 설정값을 담아두는 데이터 클래스
  * 자바의 DTO처럼 값만 담는 불변클래스로써 작동

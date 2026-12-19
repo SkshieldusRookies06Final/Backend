@@ -68,9 +68,7 @@ final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
     rows.result()
   }
 
-  /**
-   * `source_types` 같은 text[] 열 읽기 — NULL이면 빈 목록, 읽은 배열은 다 쓴 뒤 반드시 free()로 돌려준다.
-   */
+  /** 배열 형태의 데이터를 읽을 때, 공통 사용 (단, 배열로 공간을 줬기에 free()를 반드시 포함시켜준다.) */
   private def readTextArray(rs: ResultSet, label: String): Vector[String] =
     Option(rs.getArray(label)) match {
       case None => Vector.empty
