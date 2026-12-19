@@ -9,22 +9,6 @@ import java.util.concurrent.atomic.AtomicLong
 
 import scala.util.control.NonFatal
 
-
-/**
- * `RuleLoader.refresh()`의 결과 — 매 마이크로배치마다 부른다.
- */
-sealed trait RefreshResult
-
-object RefreshResult {
-  final case class Loaded(ruleSet: RuleSet, changed: Boolean) extends RefreshResult
-  final case class KeptLastKnownGood(ruleSet: RuleSet, error: Throwable) extends RefreshResult
-  final case class ColdStart(error: Throwable) extends RefreshResult
-}
-
-/** 로더가 지금까지 한 일의 숫자 요약 — 로그 · 테스트에서 "얼마나 자주 다시 읽고, 바뀌고, 끊겼나"를 본다. */
-final case class LoaderStats(reloads: Long, signatureChanges: Long, unreachableAlarms: Long)
-
-
 final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = AlarmSink.OperationLog) {
 
   @volatile private var active: Option[RuleSet]        = None    // 지금 쓰고 있는 규칙셋 — 불통일 때 여기 있는 것으로 계속한다
