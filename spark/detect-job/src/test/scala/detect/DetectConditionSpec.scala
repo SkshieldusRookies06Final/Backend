@@ -20,7 +20,8 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
 /**
- * G06a-T-002 — 조건 평가기(`equal` · `in` · `contains` · `prefix` · 권한 항목 검사 · `raw` 경로 `equal`).
+ * G06a-T-002 — 조건 평가기(`equal` · `in` · `contains` · `prefix` · 권한 항목 검사 · `raw` 경로 `equal`,
+ * 2026-12-19 웹 규칙 요청으로 `any` · `regex` · `not_in` · `not_regex`).
  *
  * 연산자 하나하나와 여러 줄 AND는 대조기만으로 보고, 인수조건 두 행은 로컬 Spark로 배치를 한 번 돌려 본다.
  */
@@ -151,7 +152,7 @@ final class DetectConditionSpec extends AnyFlatSpec with Matchers with BeforeAnd
 
   it should "모양이 틀린 줄이 있으면 그 규칙만 뺀다" in {
     val broken = Vector(
-      "R-911" -> cond(line("user_type", "regex", "\"R.*\"")),                                     // 모르는 연산자
+      "R-911" -> cond(line("user_type", "like", "\"R%\"")),                                       // 모르는 연산자
       "R-912" -> cond(line("event_name", "in", "\"A\"")),                                         // in 은 목록
       "R-913" -> cond(line("event_name", "in", "[]")),                                            // 빈 목록
       "R-914" -> cond(line("url_path", "contains", "3")),                                         // contains 는 문자열
@@ -163,7 +164,7 @@ final class DetectConditionSpec extends AnyFlatSpec with Matchers with BeforeAnd
       "R-920" -> cond(line("raw.requestParameters", "ip_permission", """{"cidrs": ["0.0.0.0/0"], "ports": [70000]}""")),
       "R-921" -> cond(line("raw.requestParameters", "ip_permission", """{"cidr": ["0.0.0.0/0"], "ports": [22]}""")),
       "R-922" -> """{"all": [{"field": "user_type", "op": "equal", "value": "Root", "on_missing": "skip"}]}""", // 줄에 모르는 키
-      "R-923" -> """{"any": [{"field": "user_type", "op": "equal", "value": "Root"}]}"""          // OR 은 없다
+      "R-923" -> """{"any": [{"any": [{"field": "user_type", "op": "equal", "value": "Root"}]}]}"""  // 중첩은 한 단계(any 안에 블록 없음)
     )
     val set = RuleSetBuilder.fromRows(row("R-002", cond(line("user_type", "equal", "\"Root\""))) +: broken.map { case (id, c) => row(id, c) })
 
@@ -362,6 +363,199 @@ final class DetectConditionSpec extends AnyFlatSpec with Matchers with BeforeAnd
     val (alerts, dlq) = runBatch(Vector(prefixRule), Seq(threeLabels))
     alerts.size shouldBe 1
     mapper.readTree(alerts.head).get("rule_id").asText() shouldBe "R-962"
+    dlq shouldBe empty
+  }
+
+  // ---------------------------------------------------------------------------
+  // 웹(WAF) 규칙 도구 — any · regex · not_in · not_regex (2026-12-19)
+  // ---------------------------------------------------------------------------
+
+  private def wafRow(id: String, condition: String): RawRuleRow =
+    row(id, condition, sourceTypes = Vector("aws_waf"), groupBy = "src_ip")
+
+  private def allOf(terms: String*): String = terms.mkString("""{"all": [""", ", ", "]}")
+  private def anyOf(terms: String*): String = terms.mkString("""{"any": [""", ", ", "]}")
+
+  /** 웹 요청 이벤트 하나 — 필수 필드를 채우고 `extra`로 필드를 더하거나 덮는다. 웹 필드는 기본으로 비어(없어) 있다. */
+  private def web(eventId: String)(extra: ObjectNode => Unit): String = {
+    val node = mapper.createObjectNode()
+    node.put("event_id", eventId)
+    node.put("@timestamp", "2026-12-19T00:05:00Z")
+    node.put("event_count", 1)
+    node.put("ingested_at", "2026-12-19T00:05:02Z")
+    node.put("source_type", "aws_waf")
+    node.put("host", "alb-1")
+    node.put("message", "웹 요청 한 줄")
+    node.put("raw", "{}")
+    node.put("src_ip", "203.0.113.9")
+    extra(node)
+    mapper.writeValueAsString(node)
+  }
+
+  private final case class Outcome(matched: Vector[String], skipped: Vector[String], failed: Vector[String], notMatched: Vector[String])
+
+  private def outcome(set: RuleSet, json: String): Outcome = {
+    val r = MinimalMatcher.evaluate(set, json).right.get
+    Outcome(r.matched.map(_.ruleId), r.skipped, r.failed.map(_.ruleId), r.notMatched)
+  }
+
+  private val Sqli = "\"(?i)(union\\\\s+select|sleep\\\\s*\\\\()\""
+
+  // ---------------------------------------------------------------------------
+  // 6. any · regex · not_in · not_regex — 조건 JSON 읽기 (2026-12-19 웹 규칙 요청)
+  // ---------------------------------------------------------------------------
+
+  "조건 JSON (any · regex · 부정)" should "최상위 any · all 안의 any 블록 · 새 연산자 셋을 읽는다" in {
+    val top = DetectRuleParser.fromRow(wafRow("R-006", anyOf(line("url_path", "regex", Sqli), line("url_query", "regex", Sqli)))).right.get
+    top.condition.combinator shouldBe DetectRule.Combinator.MatchAny
+    top.condition.lines.map(_.operator.name) shouldBe Vector("regex", "regex")
+
+    val nested = DetectRuleParser.fromRow(wafRow("R-022", allOf(
+      line("http_method", "not_in", """["GET", "POST", "HEAD"]"""),
+      anyOf(line("url_path", "contains", "\"/admin\""), line("http_headers", "not_regex", "\"(?im)^host:\\\\s*my-alb\\\\.example\\\\.com$\""))
+    ))).right.get
+    nested.condition.combinator shouldBe DetectRule.Combinator.MatchAll
+    nested.condition.terms.size shouldBe 2
+    nested.condition.terms(1) shouldBe a[DetectRule.AnyOf]
+    nested.condition.lines.map(_.operator.name) shouldBe Vector("not_in", "contains", "not_regex")
+    nested.condition.lines.head.operator shouldBe DetectRule.Operator.NotIn(Vector("GET", "POST", "HEAD"))
+  }
+
+  it should "모양이 틀린 조건은 그 규칙만 빼고 이유를 남긴다" in {
+    val broken = Vector(
+      "R-301" -> """{"all": [], "any": []}""",                                                         // 최상위 키는 하나
+      "R-302" -> """{"any": []}""",                                                                     // 빈 any
+      "R-303" -> allOf(anyOf(anyOf(line("url_path", "equal", "\"/\"")))),                                     // any 블록 안에 블록
+      "R-304" -> allOf(allOf(line("url_path", "equal", "\"/\""))),                                          // all 안에 all
+      "R-305" -> anyOf(allOf(line("url_path", "equal", "\"/\""))),                                          // any 안에 블록
+      "R-306" -> anyOf(line("url_query", "regex", "\"(?=select)\"")),                                     // 앞뒤 살피기 — RE2/J 문법 밖
+      "R-307" -> anyOf(line("url_query", "regex", "\"(a)\\\\1\"")),                                       // 역참조 — RE2/J 문법 밖
+      "R-308" -> anyOf(line("url_query", "regex", "\"(unclosed\"")),                                      // 괄호가 안 닫힘
+      "R-309" -> anyOf(line("url_query", "regex", "\"\"")),                                               // 빈 정규식
+      "R-310" -> anyOf(line("url_query", "regex", "42")),                                                 // 정규식은 문자열
+      "R-311" -> anyOf(line("http_method", "not_in", "\"GET\"")),                                         // not_in 은 목록
+      "R-312" -> anyOf(line("http_method", "not_in", "[]")),                                              // 빈 목록
+      "R-313" -> anyOf(line("raw.httpRequest.uri", "regex", "\"admin\"")),                                // raw 경로는 equal · ip_permission 만
+      "R-314" -> allOf("""{"any": [{"field": "url_path", "op": "equal", "value": "/"}], "op": "x"}""")    // 블록에 다른 키
+    )
+    val set = RuleSetBuilder.fromRows(wafRow("R-006", anyOf(line("url_path", "regex", Sqli))) +: broken.map { case (id, c) => wafRow(id, c) })
+
+    set.rules.map(_.id) shouldBe Vector("R-006")
+    set.rejected.map(_.id) shouldBe broken.map(_._1)
+    set.rejected.foreach(r => withClue(r.id) { r.reasons should not be empty })
+    set.rejected.find(_.id == "R-306").get.reasons.head should include("RE2/J")
+    set.rejected.find(_.id == "R-303").get.reasons.head should include("중첩은 한 단계")
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. regex
+  // ---------------------------------------------------------------------------
+
+  "regex" should "값 안에 맞는 구간이 하나라도 있으면 맞는다(전체 일치가 아니라 부분 매칭)" in {
+    val set = rules(wafRow("R-321", allOf(line("url_query", "regex", Sqli))))
+    outcome(set, web("e1")(_.put("url_query", "id=1 UNION  SELECT password FROM users"))).matched shouldBe Vector("R-321")
+    outcome(set, web("e2")(_.put("url_query", "q=sleep (5)"))).matched shouldBe Vector("R-321")
+    outcome(set, web("e3")(_.put("url_query", "q=selection&page=2"))).notMatched shouldBe Vector("R-321")
+  }
+
+  it should "필드가 없으면 필드 없음, 문자열이 아니면 평가 오류다" in {
+    val set = rules(wafRow("R-322", allOf(line("url_query", "regex", Sqli))))
+    outcome(set, web("e1")(_ => ())).skipped shouldBe Vector("R-322")
+    outcome(set, web("e2")(_.putNull("url_query"))).skipped shouldBe Vector("R-322")
+    outcome(set, web("e3")(_.put("url_query", 42))).failed shouldBe Vector("R-322")
+    outcome(set, web("e4")(_.putArray("url_query").add("union select"))).failed shouldBe Vector("R-322")
+  }
+
+  it should "공격자가 고른 긴 입력에도 오래 걸리지 않는다(RE2/J — 선형 시간)" in {
+    val set   = rules(wafRow("R-323", allOf(line("url_query", "regex", "\"(a+)+$\""))))   // 역추적 엔진이면 입력 길이에 지수로 늘어나는 패턴
+    val input = "a" * 20000 + "!"
+    val start = System.nanoTime()
+    outcome(set, web("e1")(_.put("url_query", input))).notMatched shouldBe Vector("R-323")
+    val elapsedMillis = (System.nanoTime() - start) / 1000000L
+    withClue(s"${elapsedMillis}ms ") { (elapsedMillis < 2000L) shouldBe true }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. not_in · not_regex — 값이 있을 때만 뒤집는다
+  // ---------------------------------------------------------------------------
+
+  "not_in" should "값이 목록 어디에도 없으면 맞고, 필드가 없으면 뒤집지 않고 필드 없음이다" in {
+    val set = rules(wafRow("R-331", allOf(line("http_method", "not_in", """["GET", "POST", "HEAD"]"""))))
+    outcome(set, web("e1")(_.put("http_method", "PUT"))).matched shouldBe Vector("R-331")
+    outcome(set, web("e2")(_.put("http_method", "GET"))).notMatched shouldBe Vector("R-331")
+    outcome(set, web("e3")(_ => ())).skipped shouldBe Vector("R-331")              // 없는 값을 "목록에 없다"로 보지 않는다
+    outcome(set, web("e4")(_.putObject("http_method"))).failed shouldBe Vector("R-331")
+  }
+
+  "not_regex" should "맞는 구간이 없으면 맞고, 필드가 없거나 문자열이 아니면 뒤집지 않는다" in {
+    val hostIsMine = "\"(?im)^host:\\\\s*my-alb\\\\.example\\\\.com$\""   // 여러 줄 헤더 — 줄 단위로 보려면 m 플래그가 있어야 한다
+    val set        = rules(wafRow("R-332", allOf(line("http_headers", "not_regex", hostIsMine))))
+    outcome(set, web("e1")(_.put("http_headers", "User-Agent: curl\nHost: evil.example.net"))).matched shouldBe Vector("R-332")
+    outcome(set, web("e2")(_.put("http_headers", "User-Agent: curl\nHost: my-alb.example.com\nAccept: */*"))).notMatched shouldBe Vector("R-332")
+    outcome(set, web("e3")(_ => ())).skipped shouldBe Vector("R-332")
+    outcome(set, web("e4")(_.put("http_headers", 7))).failed shouldBe Vector("R-332")
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. any — 하나라도 맞으면 맞음 · 못 맞으면 오류 → 안 맞음 → 필드 없음 차례
+  // ---------------------------------------------------------------------------
+
+  "any" should "줄 가운데 하나만 맞아도 맞고, 앞줄의 필드가 없어도 다음 줄을 계속 본다" in {
+    val set = rules(wafRow("R-341", anyOf(line("url_path", "regex", Sqli), line("url_query", "regex", Sqli), line("http_headers", "regex", Sqli))))
+    outcome(set, web("e1") { n => n.put("url_path", "/products"); n.put("http_headers", "X-Q: 1 union select 2") }).matched shouldBe Vector("R-341")
+    outcome(set, web("e2") { n => n.put("url_path", "/products"); n.put("url_query", "page=2") }).notMatched shouldBe Vector("R-341")
+    outcome(set, web("e3")(_ => ())).skipped shouldBe Vector("R-341")             // 전부 필드 없음일 때만 필드 없음
+  }
+
+  it should "평가 오류가 나도 다른 줄에서 맞으면 맞음이다 — 줄 차례와 상관없이 같은 답" in {
+    val failsFirst  = rules(wafRow("R-342", anyOf(line("url_query", "regex", Sqli), line("url_path", "regex", Sqli))))
+    val failsSecond = rules(wafRow("R-343", anyOf(line("url_path", "regex", Sqli), line("url_query", "regex", Sqli))))
+    val attack      = web("e1") { n => n.put("url_query", 42); n.put("url_path", "/x?1 union select 2") }   // url_query 타입이 틀렸다
+    outcome(failsFirst, attack).matched shouldBe Vector("R-342")
+    outcome(failsSecond, attack).matched shouldBe Vector("R-343")
+
+    val noAttack = web("e2") { n => n.put("url_query", 42); n.put("url_path", "/products") }
+    outcome(failsFirst, noAttack).failed shouldBe Vector("R-342")                 // 맞는 줄이 없으면 오류가 안 맞음보다 앞선다
+    outcome(failsSecond, noAttack).failed shouldBe Vector("R-343")
+  }
+
+  it should "all 안의 any 블록은 블록 하나를 한 칸으로 본다" in {
+    val set = rules(wafRow("R-344", allOf(
+      line("http_method", "in", """["POST", "PUT"]"""),
+      anyOf(line("url_query", "regex", Sqli), line("http_headers", "regex", Sqli))
+    )))
+    outcome(set, web("e1") { n => n.put("http_method", "POST"); n.put("http_headers", "X: union select") }).matched shouldBe Vector("R-344")
+    outcome(set, web("e2") { n => n.put("http_method", "GET"); n.put("http_headers", "X: union select") }).notMatched shouldBe Vector("R-344")
+    outcome(set, web("e3") { n => n.put("http_method", "POST") }).skipped shouldBe Vector("R-344")   // 블록 안이 전부 필드 없음
+  }
+
+  "G06a-T-002 [수용 기준 — 2026-12-19 any · regex · 부정]" should "test_detect_any_matches_one_line — 세 줄 가운데 한 줄만 맞고 나머지는 필드가 없는 이벤트는 그 규칙의 알림 1건" in {
+    val sqli  = wafRow("R-006", anyOf(line("url_path", "regex", Sqli), line("url_query", "regex", Sqli), line("http_headers", "regex", Sqli)))
+    val event = web("e-any") (_.put("url_path", "/search/1 UNION SELECT 2"))
+
+    val (alerts, dlq) = runBatch(Vector(sqli), Seq(event))
+    alerts.size shouldBe 1
+    mapper.readTree(alerts.head).get("rule_id").asText() shouldBe "R-006"
+    dlq shouldBe empty
+  }
+
+  it should "test_detect_regex_matches_part — 값의 일부만 정규식에 맞아도 알림 1건, 맞는 구간이 없으면 0건" in {
+    val sqli  = wafRow("R-007", allOf(line("url_query", "regex", Sqli)))
+    val hit   = web("e-hit")(_.put("url_query", "id=7&q=1 union   select null"))
+    val miss  = web("e-miss")(_.put("url_query", "id=7&q=union-select"))
+
+    val (alerts, dlq) = runBatch(Vector(sqli), Seq(hit, miss))
+    alerts.size shouldBe 1
+    mapper.readTree(alerts.head).get("url_query").asText() shouldBe "id=7&q=1 union   select null"   // 맞은 쪽 이벤트의 알림이다
+    dlq shouldBe empty
+  }
+
+  it should "test_detect_negation_keeps_missing — not_in 의 필드가 없는 이벤트는 알림 0건 · DLQ 0건" in {
+    val method = wafRow("R-008", allOf(line("http_method", "not_in", """["GET", "POST", "HEAD"]""")))
+    val noMethod = web("e-no-method")(_ => ())
+
+    val (alerts, dlq) = runBatch(Vector(method), Seq(noMethod))
+    alerts shouldBe empty
     dlq shouldBe empty
   }
 }

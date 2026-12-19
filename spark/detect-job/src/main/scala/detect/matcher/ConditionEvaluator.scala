@@ -1,7 +1,7 @@
 package detect.matcher
 
 import detect.model.DetectRule
-import detect.model.DetectRule.{ConditionLine, FieldRef, Operator}
+import detect.model.DetectRule.{AnyOf, Combinator, ConditionLine, FieldRef, Operator, Term}
 
 import java.util.Locale
 
@@ -10,8 +10,13 @@ import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 /**
  * 조건 평가기 — (규칙 하나 × 이벤트 하나)가 맞는지 판정한다(G06a-T-002).
  *
- * - 조건이 여러 줄이면 **전부 맞아야** 일치다. 줄은 적힌 차례로 보고, 맞지 않는 줄을 만나면 거기서 멈춘다.
+ * - `all`: **전부 맞아야** 일치다. 칸은 적힌 차례로 보고, 맞지 않는 칸을 만나면 거기서 멈춘다.
  *   그래서 싼 줄(`event_name` 같은)을 앞에, `raw`를 보는 줄을 뒤에 적으면 `raw`를 읽는 일이 줄어든다.
+ * - `any`: **하나라도 맞으면** 일치다. 맞는 줄을 만나면 거기서 멈춘다. 못 만나면 끝까지 보고 이 차례로 정한다 —
+ *   평가 오류가 있었으면 오류 → 안 맞는 줄이 있었으면 안 맞음 → 전부 필드 없음이면 필드 없음.
+ *   오류가 나도 멈추지 않는 이유: 한 필드의 타입이 틀렸다고 다른 필드에서 잡힌 공격을 놓치면 안 된다(줄 차례와 상관없이 같은 답).
+ * - `not_in` · `not_regex`: 값이 있을 때만 뒤집는다. 필드 없음 · 평가 오류는 그대로 둔다
+ *   (필드 없음을 뒤집으면 그 필드가 없는 정상 이벤트가 전부 울린다).
  * - 판정은 넷이다. 맞음 · 안 맞음 · 필드 없음(`on_missing` — T-003) · 평가 오류(`RULE_ERROR` DLQ — T-004).
  *   - 필드 없음: 필드가 이벤트에 없거나 값이 JSON `null`이다. `raw` 안쪽 경로가 중간에 끊긴 것도 필드 없음이다.
  *   - 평가 오류: 필드는 있는데 연산자에 맞지 않는 타입이다. 조건이 `raw`를 보는데 `raw`가 JSON으로 읽히지 않는 것도 오류다
@@ -57,16 +62,44 @@ private[detect] object ConditionEvaluator {
     final case class Parsed(node: JsonNode)    extends RawState
   }
 
-  /** 규칙 하나 판정 — 줄을 차례로 보고, 맞지 않는 첫 줄의 판정을 돌려준다. 다 맞으면 맞음. */
-  def evaluate(rule: DetectRule, view: EventView): Verdict = {
-    val it = rule.condition.lines.iterator
+  /** 규칙 하나 판정 — 최상위 묶는 방법(`all` · `any`)대로 칸을 본다. */
+  def evaluate(rule: DetectRule, view: EventView): Verdict = rule.condition.combinator match {
+    case Combinator.MatchAll => allOf(rule.condition.terms, view)
+    case Combinator.MatchAny => anyOf(rule.condition.terms, view)
+  }
+
+  /** `all` — 칸을 차례로 보고, 맞지 않는 첫 칸의 판정을 돌려준다. 다 맞으면 맞음. */
+  private def allOf(terms: Vector[Term], view: EventView): Verdict = {
+    val it = terms.iterator
     while (it.hasNext) {
-      evaluateLine(it.next(), view) match {
+      evaluateTerm(it.next(), view) match {
         case Verdict.Matched => ()
         case other           => return other
       }
     }
     Verdict.Matched
+  }
+
+  /** `any` — 맞는 칸이 있으면 맞음. 없으면 오류 → 안 맞음 → 필드 없음 차례로 하나를 돌려준다. */
+  private def anyOf(terms: Vector[Term], view: EventView): Verdict = {
+    var failed: Option[Verdict.Failed]   = None
+    var notMatched                       = false
+    var missing: Option[Verdict.Missing] = None
+    val it = terms.iterator
+    while (it.hasNext) {
+      evaluateTerm(it.next(), view) match {
+        case Verdict.Matched       => return Verdict.Matched
+        case f: Verdict.Failed     => if (failed.isEmpty) failed = Some(f)
+        case Verdict.NotMatched    => notMatched = true
+        case m: Verdict.Missing    => if (missing.isEmpty) missing = Some(m)
+      }
+    }
+    failed.orElse(if (notMatched) Some(Verdict.NotMatched) else None).orElse(missing).getOrElse(Verdict.NotMatched)
+  }
+
+  private def evaluateTerm(term: Term, view: EventView): Verdict = term match {
+    case line: ConditionLine => evaluateLine(line, view)
+    case AnyOf(lines)        => anyOf(lines, view)
   }
 
   def evaluateLine(line: ConditionLine, view: EventView): Verdict =
@@ -108,6 +141,18 @@ private[detect] object ConditionEvaluator {
     case Operator.In(values) =>
       if (node.isContainerNode) typeError(field, "in", "스칼라(객체 · 배열이 아닌 값)")
       else verdict(values.contains(scalarText(node)))
+
+    case Operator.NotIn(values) =>
+      if (node.isContainerNode) typeError(field, "not_in", "스칼라(객체 · 배열이 아닌 값)")
+      else verdict(!values.contains(scalarText(node)))
+
+    case op: Operator.Regex =>
+      if (!node.isTextual) typeError(field, "regex", "문자열")
+      else verdict(op.finds(node.asText()))
+
+    case op: Operator.NotRegex =>
+      if (!node.isTextual) typeError(field, "not_regex", "문자열")
+      else verdict(!op.finds(node.asText()))
 
     case Operator.Contains(part) =>
       if (!node.isTextual) typeError(field, "contains", "문자열")

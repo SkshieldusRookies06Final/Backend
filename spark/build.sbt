@@ -23,6 +23,7 @@ lazy val detectJob = (project in file("detect-job"))
   .settings(
     libraryDependencies ++= Seq(
       "org.postgresql" %  "postgresql" % "42.7.10",          
+      "com.google.re2j" % "re2j"       % "1.8",               // 조건 regex · not_regex — 선형 시간 정규식(공격자가 고른 입력으로 탐지를 멈출 수 없다)
       "org.scalatest"  %% "scalatest"  % "3.2.19" % Test
     ),
     Test / fork := true,

@@ -261,7 +261,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
       ruleRow(id = "R-101", condition = """{"all": []}"""),
       ruleRow(id = "R-102", condition = """[{"field": "user_type"}]"""),
       ruleRow(id = "R-103", condition = """{"all": [{"field": "user_type", "op": "equal", "value": "Root"}"""),
-      ruleRow(id = "R-104", condition = """{"all": [{"field": "user_type", "op": "regex", "value": "Root"}]}"""),
+      ruleRow(id = "R-104", condition = """{"all": [{"field": "user_type", "op": "like", "value": "Root"}]}"""),
       ruleRow(id = "R-105", condition = """{"all": [{"field": "user_type", "op": "equal"}]}"""),
       ruleRow(id = "R-106", condition = """{"all": [{"field": "requestParameters.policyArn", "op": "equal", "value": "x"}]}"""),
       ruleRow(id = "R-107", condition = """{"all": [{"field": "a", "op": "equal", "value": "1"}, {"field": "b", "op": "in", "value": "2"}]}"""),
