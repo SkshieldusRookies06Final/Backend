@@ -34,6 +34,22 @@ object KafkaIO {
       .selectExpr("CAST(value AS STRING) AS json")                // Kafka 메시지 값(바이트)을 문자열 JSON으로 — 뒤쪽 대조기는 이 칸만 본다
 
   /**
+   * 명령 토픽(`config.commandTopic`)을 `value` 문자열 한 칸으로 연다 — 규칙 변경 신호를 받는 쪽(`DetectJob.main`)이 쓴다.
+   *
+   * 체크포인트가 없는 첫 실행은 `latest`부터 읽는다. 시작할 때 규칙을 이미 읽으므로 지난 신호는 필요 없다.
+   * 체크포인트가 있으면 꺼져 있던 동안 온 신호부터 이어 읽는다(다시 읽기 한 번이 더 생길 뿐 결과는 같다).
+   */
+  def commandSource(spark: SparkSession, config: DetectConfig): DataFrame =
+    spark.readStream
+      .format("kafka")
+      .option("kafka.bootstrap.servers", config.kafkaBootstrap)
+      .option("subscribe", config.commandTopic)
+      .option("startingOffsets", "latest")
+      .option("failOnDataLoss", "false")   // 신호는 잃어도 안전망 주기가 메운다 — 신호 때문에 탐지를 멈추지 않는다
+      .load()
+      .selectExpr("CAST(value AS STRING) AS value")
+
+  /**
    * `key` · `value` 칸의 표를 Kafka 토픽 하나로 내보낸다(알림 토픽 · DLQ 둘 다 이 함수로 쓴다).
    *
    * `foreachBatch` 안에서 배치 하나(이미 모아 둔 표)에 대고 부르므로 스트리밍 쓰기가 아니라 일반 쓰기(`write`)다.

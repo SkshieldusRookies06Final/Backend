@@ -1,18 +1,18 @@
 package detect.job
 import detect.alarm.AlarmSink
 import detect.config.DetectConfig
-import detect.loader.{JdbcRuleRowSource, RefreshResult, RuleLoader}
+import detect.loader.{JdbcRuleRowSource, RuleLoader, RuleRefresher}
 import detect.matcher.MinimalMatcher
 import detect.model.RuleSet
 import detect.rule.RuleHashing
-import detect.runtime.{KafkaIO, RuleBroadcaster, SparkSessions}
+import detect.runtime.{KafkaIO, RuleBroadcaster, RuleCommands, SparkSessions}
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions.{col, lit, struct, to_json, udf}
 import org.apache.spark.sql.streaming.Trigger
 
 /**
- * 규칙은 일정 시간마다가 아니라 **매 마이크로배치마다** 다시 로드한다.
- * 다만 브로드캐스트(executor로 규칙을 내려보내는 일)는 **서명이 바뀌었을 때만** 한다.
+ * 규칙은 **신호가 오거나 안전망 주기가 지났을 때만** 드라이버가 다시 읽는다(`RuleRefresher`). 배치는 DB를 읽지 않는다.
+ * 브로드캐스트(executor로 규칙을 내려보내는 일)는 **배치 시작 때, 서명이 바뀌었을 때만** 한다.
  */
 object DetectJob {
   /**  배치 결과를 내보내는 함수의 모양 — 운영 : Kafka(kafkaWriter), 테스트 : 메모리 */
@@ -26,23 +26,19 @@ object DetectJob {
     (alerts : DataFrame, _: Long) => KafkaIO.write(alerts, bootstrap, topic)
 
   def processBatch(
-    loader: RuleLoader,
+    rules: RuleRefresher,
     broadcaster : RuleBroadcaster,
     batch :DataFrame,
     batchId: Long,
-    ruleWaitMillis: Long,
     write: AlertWrite,
     writeDlq: DlqWrite
   ): BatchOutcome = {
-    val (ruleSet, changed, kept) = loader.refresh() match {
-      case RefreshResult.Loaded(rules, changed) =>
-        (rules, changed, false)
-      case RefreshResult.KeptLastKnownGood(rules, _) =>
-        (rules, false, true)
-      case RefreshResult.ColdStart(_) =>
-        (loader.awaitRules(ruleWaitMillis), false, false)
-    }
+    // 배치는 DB를 읽지 않는다 — RuleRefresher가 마지막으로 읽어 둔 규칙셋을 쓴다(main이 시작 전에 awaitRules로 한 번 읽는다)
+    val ruleSet = rules.current.getOrElse(
+      throw new IllegalStateException("규칙을 아직 한 번도 읽지 못했다 — 배치를 시작하기 전에 RuleLoader.awaitRules로 읽어야 한다")
+    )
 
+    // 배치 경계에서만 브로드캐스트를 바꾼다 — 서명이 같으면 직전 것을 그대로 쓴다
     val (broadcastRules, redeployed) = broadcaster.acquire(ruleSet)
 
     // 탐지 결과의 detected_at — 드라이버가 배치마다 한 번 정해 UDF에 넘긴다(UDF 안에서 현재 시각을 읽지 않는다)
@@ -86,9 +82,9 @@ object DetectJob {
     BatchOutcome(
       batchId = batchId,
       ruleSet = ruleSet,
-      rulesChanged = changed,
+      rulesChanged = redeployed,             // 이번 배치부터 새 규칙셋으로 바뀌었다(서명이 바뀌어 다시 배포했다)
       redeployed = redeployed,
-      keptLastKnownGood = kept
+      keptLastKnownGood = rules.keptLastKnownGood
     )
   }
 
@@ -117,6 +113,23 @@ object DetectJob {
     if (set.isEmpty)
       AlarmSink.logger.warn(s"[start] ${DetectJob.emptyRuleReason(set)}")
 
+    // 규칙 변경 신호 · 안전망 주기로만 다시 읽는다 — 읽는 일은 백그라운드 스레드가 하고 배치는 기다리지 않는다
+    val refresher = new RuleRefresher(loader, config.ruleSafetyReloadMillis)
+    refresher.start()
+
+    // 명령 토픽 — rules_changed 신호가 오면 다음 tick에 다시 읽게 한다. 이 질의가 죽어도 안전망 주기가 남는다
+    val commandQuery = KafkaIO.commandSource(spark, config).writeStream
+      .foreachBatch { (commands: DataFrame, batchId: Long) =>
+        val signals = commands.collect().count(row => RuleCommands.isRulesChanged(row.getString(0)))
+        if (signals > 0) {
+          println(s"[command $batchId] 규칙 변경 신호 ${signals}건 — 규칙을 다시 읽는다")
+          refresher.request()
+        }
+      }
+      .option("checkpointLocation", s"${config.checkpointDir}-command")
+      .trigger(Trigger.ProcessingTime("1 second"))
+      .start()
+
     val source = KafkaIO.source(spark, config)
     val write = kafkaWriter(config.kafkaBootstrap, config.alertTopic)
     val writeDlq: DlqWrite = kafkaWriter(config.kafkaBootstrap, config.dlqTopic)
@@ -124,7 +137,7 @@ object DetectJob {
     val query = source.writeStream
       .foreachBatch { (batch: DataFrame, batchId: Long) =>
         val outcome =
-          try processBatch(loader, broadcaster, batch, batchId, config.ruleWaitMillis, write, writeDlq)
+          try processBatch(refresher, broadcaster, batch, batchId, write, writeDlq)
           catch {
             case e: Throwable =>
               println(s"[batch $batchId] 실패 — ${e.getMessage}")
@@ -157,7 +170,11 @@ object DetectJob {
       .start()
 
     try query.awaitTermination()
-    finally broadcaster.release()
+    finally {
+      refresher.stop()
+      commandQuery.stop()
+      broadcaster.release()
+    }
   }
 
   /** 규칙셋이 바뀐 배치의 로그에 붙이는 한 마디 — 가장 최근에 고친 규칙과 그 시각. `updated_at`이 없으면 빈 문자열. */
