@@ -13,6 +13,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * 시험 준비 도우미 — 관리 계정으로 알림을 DB에 직접 넣는다(인수조건의 "시험 준비로 DB에 직접 넣은 알림").
+ * 관리 계정은 기본 스키마가 없으므로 테이블에 스키마 이름을 붙인다(ADR-173).
  * 상태와 열의 관계(ck_alerts_status_columns)는 부르는 쪽이 지킨다.
  */
 public final class AlertDb {
@@ -29,13 +30,13 @@ public final class AlertDb {
 
     public void reset() throws SQLException {
         try (Connection c = admin()) {
-            c.createStatement().execute("TRUNCATE alert_history, alerts, detect_rules RESTART IDENTITY CASCADE");
+            c.createStatement().execute("TRUNCATE alert.alert_history, alert.alerts, detect.detect_rules RESTART IDENTITY CASCADE");
         }
     }
 
     public void rule(String id, String name) throws SQLException {
         try (Connection c = admin();
-             PreparedStatement ps = c.prepareStatement("INSERT INTO detect_rules (id, name) VALUES (?, ?)")) {
+             PreparedStatement ps = c.prepareStatement("INSERT INTO detect.detect_rules (id, name) VALUES (?, ?)")) {
             ps.setString(1, id);
             ps.setString(2, name);
             ps.executeUpdate();
@@ -46,7 +47,7 @@ public final class AlertDb {
     public long alert(String priority, Instant occurredAt, String ruleId, Double probability) throws SQLException {
         String group = "{\"src_ip\": \"203.0.113.7\"}";
         String sql = """
-                INSERT INTO alerts (detection_id, rule_id, engine, source_type, priority, group_key, matched_rules,
+                INSERT INTO alert.alerts (detection_id, rule_id, engine, source_type, priority, group_key, matched_rules,
                                     occurred_at, detected_at, ml_probability)
                 VALUES (?, ?, 'simple', 'cloudtrail', ?, ?::jsonb, ?::jsonb, ?, ?, ?) RETURNING id
                 """;

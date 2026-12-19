@@ -14,8 +14,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 알림 테이블을 읽는다. DB 계정은 `alert_service`다.
- * `detect_rules`는 `id` · `name`만 읽는다(응답의 `rule_name` — ADR-152).
+ * 알림 테이블을 읽는다. DB 계정은 `alert_service`이고 기본 스키마는 `alert`다(ADR-173).
+ * 그래서 자기 테이블(`alerts`)은 이름만 적고, 다른 스키마의 `detect.detect_rules`는 스키마 이름을 붙인다.
+ * `detect.detect_rules`는 `id` · `name`만 읽는다(응답의 `rule_name` — ADR-152 · ADR-172의 읽기 예외).
  */
 @Repository
 public class AlertRepository {
@@ -27,7 +28,7 @@ public class AlertRepository {
                    a.matched_rules::text AS matched_rules, a.occurred_at, a.detected_at, a.response,
                    a.status, a.verdict, a.assignee_id, a.ml_probability, a.created_at, a.updated_at
               FROM alerts a
-              LEFT JOIN detect_rules r ON r.id = a.rule_id
+              LEFT JOIN detect.detect_rules r ON r.id = a.rule_id
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
