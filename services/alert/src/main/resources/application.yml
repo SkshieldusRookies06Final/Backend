@@ -21,6 +21,8 @@ spring:
 alert:
   # 목록 응답 상한(기본 설계서 공통 기본값)
   list-limit: 100
+  # 요약의 "최근" 시간 창(alert_summary_window_minutes)
+  summary-window-minutes: 60
 
 management:
   endpoints:

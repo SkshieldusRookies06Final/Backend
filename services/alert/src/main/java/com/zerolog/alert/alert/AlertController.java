@@ -31,4 +31,10 @@ public class AlertController {
                 request.getParameterValues("priority"));
         return alerts.findPage(filter, userId);
     }
+
+    /** 요약(G07c-T-004). 쿼리는 없다. */
+    @GetMapping("/alerts/summary")
+    public AlertSummary summary() {
+        return alerts.summary();
+    }
 }

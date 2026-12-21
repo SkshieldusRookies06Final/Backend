@@ -93,6 +93,16 @@ public final class AlertDb {
         return alert(priority, occurredAt, "R-002", null, "CLOSED", assignee, verdict);
     }
 
+    /** 시험 준비 — 저장 시각(`created_at`)을 바꾼다. 요약의 "최근" 창 밖 알림을 만들 때 쓴다. */
+    public void createdAt(long id, Instant at) throws SQLException {
+        try (Connection c = admin();
+             PreparedStatement ps = c.prepareStatement("UPDATE alert.alerts SET created_at = ? WHERE id = ?")) {
+            ps.setTimestamp(1, Timestamp.from(at));
+            ps.setLong(2, id);
+            ps.executeUpdate();
+        }
+    }
+
     /** 시험마다 다른 소문자 16진수 64자. */
     private static String detectionId() {
         return (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
