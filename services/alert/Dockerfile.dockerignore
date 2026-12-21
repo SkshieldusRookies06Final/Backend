@@ -1,0 +1,9 @@
+# 저장소 맨 위를 빌드 컨텍스트로 쓸 때 알림 서비스 빌드에 필요한 것만 보낸다.
+*
+!gradlew
+!gradle/
+!settings.gradle
+!build.gradle
+!services/*/build.gradle
+!services/alert/
+services/alert/build/
