@@ -43,13 +43,17 @@ public final class AlertDb {
         }
     }
 
-    /** NEW 알림 한 건을 넣고 id를 돌려준다. */
-    public long alert(String priority, Instant occurredAt, String ruleId, Double probability) throws SQLException {
+    /**
+     * 알림 한 건을 넣고 id를 돌려준다. 상태와 열의 관계(ck_alerts_status_columns)를 지켜 넣는다 —
+     * NEW는 담당 요원 · 판정이 없고, ACK는 담당 요원만, CLOSED는 둘 다 있다.
+     */
+    public long alert(String priority, Instant occurredAt, String ruleId, Double probability,
+                      String status, String assignee, String verdict) throws SQLException {
         String group = "{\"src_ip\": \"203.0.113.7\"}";
         String sql = """
                 INSERT INTO alert.alerts (detection_id, rule_id, engine, source_type, priority, group_key, matched_rules,
-                                    occurred_at, detected_at, ml_probability)
-                VALUES (?, ?, 'simple', 'cloudtrail', ?, ?::jsonb, ?::jsonb, ?, ?, ?) RETURNING id
+                                    occurred_at, detected_at, ml_probability, status, assignee_id, verdict)
+                VALUES (?, ?, 'simple', 'cloudtrail', ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?, ?) RETURNING id
                 """;
         try (Connection c = admin(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, detectionId());
@@ -60,6 +64,9 @@ public final class AlertDb {
             ps.setTimestamp(6, Timestamp.from(occurredAt));
             ps.setTimestamp(7, Timestamp.from(occurredAt.plusSeconds(2)));
             if (probability == null) ps.setNull(8, Types.DOUBLE); else ps.setDouble(8, probability);
+            ps.setString(9, status);
+            ps.setString(10, assignee);
+            ps.setString(11, verdict);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getLong(1);
@@ -67,8 +74,23 @@ public final class AlertDb {
         }
     }
 
+    /** NEW 알림 한 건. */
+    public long alert(String priority, Instant occurredAt, String ruleId, Double probability) throws SQLException {
+        return alert(priority, occurredAt, ruleId, probability, "NEW", null, null);
+    }
+
     public long alert(String priority, Instant occurredAt) throws SQLException {
         return alert(priority, occurredAt, "R-002", null);
+    }
+
+    /** 그 요원이 담당 요원인 확인(ACK) 알림 한 건. */
+    public long ack(String priority, Instant occurredAt, String assignee) throws SQLException {
+        return alert(priority, occurredAt, "R-002", null, "ACK", assignee, null);
+    }
+
+    /** 그 요원이 판정과 함께 종결한(CLOSED) 알림 한 건. */
+    public long closed(String priority, Instant occurredAt, String assignee, String verdict) throws SQLException {
+        return alert(priority, occurredAt, "R-002", null, "CLOSED", assignee, verdict);
     }
 
     /** 시험마다 다른 소문자 16진수 64자. */

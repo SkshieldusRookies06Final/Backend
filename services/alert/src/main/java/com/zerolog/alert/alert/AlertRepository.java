@@ -42,14 +42,24 @@ public class AlertRepository {
     }
 
     /**
-     * 목록(G07c-T-002). 위험 등급(P1 먼저) → 발생 시각 늦은 것 → id 큰 것 순으로 앞 `list-limit`건.
-     * 거르기와 보이는 범위는 G07c-T-003이 더한다.
+     * 목록(G07c-T-002 · T-003). 위험 등급(P1 먼저) → 발생 시각 늦은 것 → id 큰 것 순으로 앞 `list-limit`건.
+     * 상태 · 위험 등급으로 거르고, NEW · CLOSED는 모두에게, ACK는 담당 요원(`assignee_id`)에게만 준다.
+     * `total`도 같은 조건을 적용한 수다.
      */
-    public AlertPage findPage() {
-        MapSqlParameterSource params = new MapSqlParameterSource("limit", properties.listLimit());
-        Long total = jdbc.queryForObject("SELECT count(*) FROM alerts", params, Long.class);
+    public AlertPage findPage(AlertFilter filter, String userId) {
+        String where = """
+                 WHERE a.status IN (:statuses)
+                   AND a.priority IN (:priorities)
+                   AND (a.status <> 'ACK' OR a.assignee_id = :userId)
+                """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("statuses", filter.statuses())
+                .addValue("priorities", filter.priorities())
+                .addValue("userId", userId)
+                .addValue("limit", properties.listLimit());
+        Long total = jdbc.queryForObject("SELECT count(*) FROM alerts a" + where, params, Long.class);
         List<AlertView> items = jdbc.query(
-                SELECT_VIEW + " ORDER BY a.priority, a.occurred_at DESC, a.id DESC LIMIT :limit",
+                SELECT_VIEW + where + " ORDER BY a.priority, a.occurred_at DESC, a.id DESC LIMIT :limit",
                 params, viewMapper);
         return new AlertPage(items, total == null ? 0 : total);
     }
