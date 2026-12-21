@@ -26,6 +26,11 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PARAM", message);
     }
 
+    /** 아이디가 없는 때와 비밀번호가 틀린 때가 같은 응답이어야 한다(RQ-23). 그래서 이유를 받지 않는다. */
+    public static ApiException authFailed() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_FAILED", "아이디 또는 비밀번호가 맞지 않습니다");
+    }
+
     public static ApiException tooManyAttempts() {
         return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "시도가 너무 많습니다. 잠시 뒤 다시 시도하세요");
     }
