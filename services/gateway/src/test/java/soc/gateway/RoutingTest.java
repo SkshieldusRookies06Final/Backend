@@ -12,7 +12,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 // 클라우드(쿠버네티스)에서도 X-Forwarded-For를 같은 규칙으로 읽는지 보려고 플랫폼을 쿠버네티스로 둔다.
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "spring.main.cloud-platform=kubernetes")
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
+        "spring.main.cloud-platform=kubernetes", "JWT_SECRET=" + Tokens.SECRET})
 class RoutingTest {
 
     static final StubServer auth = new StubServer("auth");
@@ -52,7 +53,7 @@ class RoutingTest {
 
     @Test
     void doesNotRouteUnknownApiPathToWeb() {
-        client.get().uri("/api/unknown").exchange().expectStatus().isNotFound();
+        client.get().uri("/api/unknown").header("Authorization", "Bearer " + Tokens.valid("analyst1")).exchange().expectStatus().isNotFound();
         assertThat(web.path).isNull();
     }
 
@@ -83,5 +84,12 @@ class RoutingTest {
     void removesIncomingXUserId() {
         client.post().uri("/api/auth/login").header("X-User-Id", "victim").exchange().expectStatus().isOk();
         assertThat(auth.headers.get("X-User-Id")).isNull();
+    }
+
+    @Test
+    void unknownApiPathUsesCommonErrorShape() {
+        String token = "Bearer " + Tokens.valid("analyst1");
+        client.get().uri("/api/unknown").header("Authorization", token).exchange()
+                .expectStatus().isNotFound().expectBody().jsonPath("$.code").isEqualTo("NOT_FOUND");
     }
 }
