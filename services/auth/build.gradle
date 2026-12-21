@@ -6,6 +6,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.security:spring-security-crypto'   // BCrypt만 쓴다. 토큰 확인은 게이트웨이가 한다
     runtimeOnly 'org.postgresql:postgresql'
 }
 

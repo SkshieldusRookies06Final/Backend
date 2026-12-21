@@ -38,6 +38,15 @@ public class EmployeeKey implements ApplicationRunner {
         repository.save(hash);
     }
 
+    /** 가입할 때 낸 값이 넣어 둔 키와 맞는가. */
+    boolean matches(String input) {
+        if (input == null) {
+            return false;
+        }
+        String stored = repository.findHash();
+        return MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), sha256(input).getBytes(StandardCharsets.UTF_8));
+    }
+
     /** 키 문자열의 UTF-8 바이트를 그대로 해시해 소문자 16진수 64자로 적는다. base64url을 풀지 않는다. */
     static String sha256(String key) {
         try {

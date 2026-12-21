@@ -21,4 +21,8 @@ public class EmployeeKeyRepository {
                 WHERE k.key_hash <> excluded.key_hash
                 """).param("hash", hash).update();
     }
+
+    public String findHash() {
+        return db.sql("SELECT key_hash FROM employee_key").query(String.class).single();
+    }
 }
