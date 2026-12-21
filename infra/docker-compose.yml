@@ -39,6 +39,10 @@ services:
       timeout: 3s
       retries: 30
 
+  # 화면. frontend 레포를 이 레포 옆에 받아 둔다(폴더/backend · 폴더/frontend).
+  web:
+    build: ../../frontend/web
+
   # 밖에는 게이트웨이 포트만 연다. 로컬에서는 X-Forwarded-For를 꾸밀 수 있어 이 PC에서만 닿게 한다.
   gateway:
     build: { context: .., dockerfile: services/gateway/Dockerfile }
@@ -46,6 +50,7 @@ services:
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       auth: { condition: service_healthy }
+      web: { condition: service_started }
     healthcheck: *actuator
 
   # 인수조건 시험 컨테이너. 평소에는 뜨지 않는다(--profile test).
