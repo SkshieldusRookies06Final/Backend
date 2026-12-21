@@ -1,0 +1,35 @@
+# 게이트웨이의 라우팅 설정 파일이다. 다른 서비스의 경로는 그 스토리가 routes에 하나씩 더한다(web 위에).
+server:
+  port: 8080
+  # 쿠버네티스에서는 Spring Boot가 이 값을 저절로 켜서, X-Forwarded-For를 지우고 첫 값을 연결한 주소로 삼는다.
+  # 첫 값은 요청한 쪽이 꾸밀 수 있으므로 끄고, ClientHeaderFilter가 마지막 값을 쓴다.
+  forward-headers-strategy: none
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 3000   # 밀리초
+          routes:
+            - id: auth
+              uri: ${AUTH_URI:http://auth:8080}
+              predicates:
+                - Path=/api/auth/**
+              filters:
+                - StripPrefix=1     # /api/auth/signup -> /auth/signup
+
+            # /api가 아닌 요청은 화면으로 보낸다. 맡은 서비스가 없는 /api 경로는 화면으로 가지 않고 404다.
+            - id: web
+              uri: ${WEB_URI:http://web:80}
+              predicates:
+                - Path=/,/{first:(?!api$).*}/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
