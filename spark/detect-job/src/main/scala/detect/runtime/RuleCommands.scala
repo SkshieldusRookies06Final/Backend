@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import scala.util.Try
 
 /**
- * 명령 토픽(`DETECT_COMMAND_TOPIC`, 임시 이름 `kafka.command`)의 메시지를 읽는 법.
+ * 규칙 변경 신호 토픽(`DETECT_COMMAND_TOPIC`, 기본값 `rules.changed` — 02-2 토픽 표 · ADR-179)의 메시지를 읽는 법.
  *
  * 이 토픽은 이름이 범용이라 다른 명령도 올 수 있다. 그래서 `type`이 `rules_changed`인 메시지에만 반응하고,
  * 다른 명령 · JSON이 아닌 값 · `type`이 없는 값은 조용히 무시한다(탐지 작업이 받을 명령이 아니다).

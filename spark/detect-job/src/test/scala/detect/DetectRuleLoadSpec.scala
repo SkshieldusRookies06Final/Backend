@@ -751,7 +751,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     } finally rules.stop()
   }
 
-  "명령 토픽" should "type 이 rules_changed 인 메시지만 다시 읽기 신호로 본다" in {
+  "규칙 변경 토픽" should "type 이 rules_changed 인 메시지만 다시 읽기 신호로 본다" in {
     RuleCommands.isRulesChanged("""{"type": "rules_changed"}""") shouldBe true
     RuleCommands.isRulesChanged("""{"type": "rules_changed", "at": "2026-12-19T07:00:00Z", "rule_ids": ["R-001"]}""") shouldBe true
 

@@ -16,7 +16,7 @@ final case class DetectConfig(
    sourceTopic: String,           // 정규화된 로그 이벤트를 읽어 올 Kafka 토픽 이름
    alertTopic: String,            // 규칙에 걸린 탐지 결과(알림)를 내보낼 Kafka 토픽 이름
    dlqTopic: String,              // 평가 오류(RULE_ERROR)를 보낼 정규화 후 DLQ 토픽 이름(logs.dlq.post-normalize) — 기본값 없이 배포 설정으로 받는다
-   commandTopic: String,          // 규칙 변경 신호(rules_changed)를 받을 명령 토픽 — 임시 이름 kafka.command
+   commandTopic: String,          // 규칙 변경 신호(rules_changed)를 받을 토픽 — 02-2의 rules.changed(ADR-179)
    db: DbSettings,                // 탐지 규칙(detect_rules)을 읽어 올 PostgreSQL 접속 정보(URL, 계정, 비밀번호, 타임아웃)를 묶어 놓은 객체
    checkpointDir: String,         // Spark 스트리밍이 Kafka 어디까지 읽었는지(offset) 북마크를 저장하는 폴더
    triggerInterval: String,       // 몇 초마다 Kafka를 확인해서 마이크로배치를 한 번씩 돌릴지 정하는 실행 주기
@@ -119,7 +119,7 @@ object DetectConfig {
       sourceTopic = get("DETECT_SOURCE_TOPIC", "logs.normalized"),
       alertTopic = get("DETECT_ALERT_TOPIC", "alerts.new"),
       dlqTopic = required("DETECT_DLQ_TOPIC"),               // 정규화 후 DLQ(logs.dlq.post-normalize) — 기본값 없이 꼭 받는다(ADR 27행)
-      commandTopic = get("DETECT_COMMAND_TOPIC", "kafka.command"),   // 규칙 변경 신호 — 이름이 임시라 배포 설정에서 바꿀 수 있게 둔다
+      commandTopic = get("DETECT_COMMAND_TOPIC", "rules.changed"),   // 규칙 변경 신호 — 02-2에서 정한 이름이 기본값, 환경마다 다르면 배포 설정으로 바꾼다
       db = DbSettings(
         url = get("DETECT_DB_URL", "jdbc:postgresql://localhost:5432/zerolog"),
         user = get("DETECT_DB_USER", "detect_job"),

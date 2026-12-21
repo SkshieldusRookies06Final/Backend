@@ -34,7 +34,7 @@ object KafkaIO {
       .selectExpr("CAST(value AS STRING) AS json")                // Kafka 메시지 값(바이트)을 문자열 JSON으로 — 뒤쪽 대조기는 이 칸만 본다
 
   /**
-   * 명령 토픽(`config.commandTopic`)을 `value` 문자열 한 칸으로 연다 — 규칙 변경 신호를 받는 쪽(`DetectJob.main`)이 쓴다.
+   * 규칙 변경 토픽(`config.commandTopic`)을 `value` 문자열 한 칸으로 연다 — 규칙 변경 신호를 받는 쪽(`DetectJob.main`)이 쓴다.
    *
    * 체크포인트가 없는 첫 실행은 `latest`부터 읽는다. 시작할 때 규칙을 이미 읽으므로 지난 신호는 필요 없다.
    * 체크포인트가 있으면 꺼져 있던 동안 온 신호부터 이어 읽는다(다시 읽기 한 번이 더 생길 뿐 결과는 같다).
