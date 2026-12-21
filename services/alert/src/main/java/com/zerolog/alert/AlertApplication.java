@@ -5,7 +5,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
- * 알림 서비스 — PostgreSQL의 알림을 읽어 화면에 준다. 토픽은 읽지 않는다(기본 설계서 "토픽으로만 잇는다").
+ * 알림 서비스 — PostgreSQL의 알림을 읽어 화면에 주고, 확인 · 종결을 쓴다.
+ * 목록 · 요약 · 스트림은 PostgreSQL에서만 읽는다. 이 서비스에서 토픽(`alerts.new`)을 읽는 것은
+ * 따로 띄우는 알림 처리 작업(G-07a) 하나다(ADR-176).
  */
 @SpringBootApplication
 @ConfigurationPropertiesScan
