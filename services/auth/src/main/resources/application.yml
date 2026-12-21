@@ -4,6 +4,16 @@ server:
 spring:
   application:
     name: auth
+  datasource:
+    url: ${AUTH_DB_URL:jdbc:postgresql://postgres:5432/zerolog}
+    username: auth_service
+    password: ${AUTH_DB_PASSWORD}
+    hikari:
+      connection-timeout: 3000   # 밀리초. DB가 멈췄을 때 요청을 오래 붙잡지 않는다
+
+# 비밀 값은 환경 변수로만 받는다(로컬은 .env.secrets). 비어 있으면 기동을 멈춘다.
+auth:
+  employee-key: ${EMPLOYEE_KEY:}
 
 management:
   endpoints:
