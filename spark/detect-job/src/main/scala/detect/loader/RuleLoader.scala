@@ -33,8 +33,6 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
       val signature = RuleHashing.signatureOf(rows)                            // 파싱하기 전에 서명부터 만든다
       val changed   = !lastSignature.contains(signature)                       // 처음 읽었거나 서명이 다르면 "바뀌었다"
 
-      // 서명이 같으면 행도 같다 — 같은 행을 다시 파싱해도 같은 규칙셋이 나오므로 직전 것을 쓴다(읽은 시각만 새로).
-      // 서명이 다르거나 아직 규칙셋이 없을 때만 검증 · 파싱한다.
       val fresh = active match {
         case Some(last) if !changed => last.copy(loadedAt = Instant.now(), source = RuleSet.Source.Database)
         case _                      => RuleSetBuilder.fromRows(rows, RuleSet.Source.Database, Some(signature))
@@ -53,7 +51,6 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
       case NonFatal(error) =>
         val cause = RuleLoader.causeOf(error)
         if (!inOutage) {
-          // 구간 시작 — 경보 한 번 (지금과 같다)
           inOutage = true
           lastCause = Some(cause)
           unreachableCount.incrementAndGet()
@@ -62,7 +59,6 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
             s"규칙 DB에 닿지 못했다(${rowSource.describe}): ${RuleLoader.describeCause(error)}"
           )
         } else if (!lastCause.contains(cause)) {
-          // 구간 안에서 원인이 바뀌었다 — 경보는 다시 내지 않고 로그만 남긴다
           lastCause = Some(cause)
           AlarmSink.logger.warn(s"규칙 DB 불통 원인이 바뀌었다(${rowSource.describe}): ${RuleLoader.describeCause(error)}")
         }
