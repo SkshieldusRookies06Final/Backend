@@ -1,0 +1,459 @@
+{
+  "task": "G16a-T-001",
+  "story": "G-16a",
+  "description": "R-001 · R-004 인수조건(12건)과 R-001 개발 테스트(9건)용 cloudtrail 견본의 기대 결과. 모든 값은 만든 값이다(계정 123456789012는 AWS 문서용 예시).",
+  "basis": {
+    "event_schema": "Document seams/event-schema.json · docs/spec/02-1_EventSchema.md",
+    "field_mapping": "Document docs/spec/G-04_CollectCloudTrail.md — cloudtrail 원본을 이벤트 필드로 옮기기 · 데이터 보강(자산 초기 데이터)",
+    "rules": "Document docs/spec/G-16_CloudTrailRules.md · docs/stories/G-16a.md",
+    "event_id": "sha256(\"cloudtrail\\n\" + raw) 16진수 소문자"
+  },
+  "constants": {
+    "detect_r001_ports": [
+      22,
+      3389,
+      3306,
+      5432,
+      6379,
+      9092,
+      9200,
+      5140,
+      5141,
+      5142
+    ],
+    "detect_admin_policy": "arn:aws:iam::aws:policy/AdministratorAccess"
+  },
+  "notes": [
+    "expected_alert_count는 그 견본이 보는 규칙(rule_id)의 탐지 결과 건수다. 0이면 expected_detection은 null이다.",
+    "expected_detection.group은 탐지 결과의 group(그룹 키 이름과 값)이다. 두 규칙의 그룹 키는 user다.",
+    "정규화 이벤트는 필드 26개를 항상 싣는다. 웹 요청 필드(http_method · url_path · url_query · user_agent · http_headers · dst_ip)는 cloudtrail에서 null이다(G-04).",
+    "D8 · D9는 개발 테스트의 '포트 5141 · 5142 — 알림 각 1건'을 이벤트 두 건으로 나눈 것이다."
+  ],
+  "samples": [
+    {
+      "key": "A1",
+      "file": "g16a-r001-acceptance.ndjson",
+      "line": 1,
+      "use": "acceptance",
+      "test": "test_detect_r001_admin_port_open_to_world_alerts",
+      "rule_id": "R-001",
+      "scenario": "권한 항목 방식 · 포트 22 · 0.0.0.0/0",
+      "eventID": "6a160000-0000-4000-8000-000000000001",
+      "event_id": "24dc38fa1c7c553a1bbf1a08181113ed622bb5e5190cef5e1ce4d4017d98f0b5",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-a1-ops-kim",
+      "dst_port": [
+        22
+      ],
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-001",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:iam::123456789012:user/g16a-a1-ops-kim"
+        }
+      }
+    },
+    {
+      "key": "A2",
+      "file": "g16a-r001-acceptance.ndjson",
+      "line": 2,
+      "use": "acceptance",
+      "test": "test_detect_r001_admin_port_open_to_world_alerts",
+      "rule_id": "R-001",
+      "scenario": "옛 호출 방식 · 포트 22 · 0.0.0.0/0",
+      "eventID": "6a160000-0000-4000-8000-000000000002",
+      "event_id": "90a861330482c16fccc3c57a91efdf6a34e4bfe6efb6f32b757243a515b28d80",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-a2-ops-lee",
+      "dst_port": [
+        22
+      ],
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-001",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:iam::123456789012:user/g16a-a2-ops-lee"
+        }
+      }
+    },
+    {
+      "key": "A3",
+      "file": "g16a-r001-acceptance.ndjson",
+      "line": 3,
+      "use": "acceptance",
+      "test": "test_detect_r001_admin_port_open_to_world_alerts",
+      "rule_id": "R-001",
+      "scenario": "권한 항목 방식 · 포트 collect_port(5140) · 0.0.0.0/0",
+      "eventID": "6a160000-0000-4000-8000-000000000003",
+      "event_id": "34ae140072dcb37e755f6819d03e74ef0e3bdfd83298b38b7b7e0fc1bb89e8bf",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:sts::123456789012:assumed-role/g16a-a3-deploy-role/a3-session",
+      "dst_port": [
+        5140
+      ],
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-001",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:sts::123456789012:assumed-role/g16a-a3-deploy-role/a3-session"
+        }
+      }
+    },
+    {
+      "key": "A4",
+      "file": "g16a-r001-acceptance.ndjson",
+      "line": 4,
+      "use": "acceptance",
+      "test": "test_detect_r001_web_port_no_alert",
+      "rule_id": "R-001",
+      "scenario": "권한 항목 방식 · 포트 443 · 0.0.0.0/0",
+      "eventID": "6a160000-0000-4000-8000-000000000004",
+      "event_id": "efb695a0709ba2a365dd25fc1f4708f044c0dc28b9a7382f74f4e1db6b5af0a1",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-a4-web-park",
+      "dst_port": [
+        443
+      ],
+      "expected_alert_count": 0,
+      "expected_detection": null
+    },
+    {
+      "key": "A5",
+      "file": "g16a-r001-acceptance.ndjson",
+      "line": 5,
+      "use": "acceptance",
+      "test": "test_detect_r001_private_cidr_no_alert",
+      "rule_id": "R-001",
+      "scenario": "한 권한 항목에 포트 22 · 사설 대역",
+      "eventID": "6a160000-0000-4000-8000-000000000005",
+      "event_id": "a53c4b4946a0da5c413f5ff3ae2d8b3be090557479ac2d2106bc0e9b62158cab",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-a5-net-choi",
+      "dst_port": [
+        22
+      ],
+      "expected_alert_count": 0,
+      "expected_detection": null
+    },
+    {
+      "key": "A6",
+      "file": "g16a-r001-acceptance.ndjson",
+      "line": 6,
+      "use": "acceptance",
+      "test": "test_detect_r001_private_cidr_no_alert",
+      "rule_id": "R-001",
+      "scenario": "한 호출에 권한 항목 둘: 포트 22 · 사설 대역 / 포트 443 · 0.0.0.0/0",
+      "eventID": "6a160000-0000-4000-8000-000000000006",
+      "event_id": "b6e5a7db483869e8b0cad0be51f1cc6f532baf73f10b6a61031c71703cc65727",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-a6-net-jung",
+      "dst_port": [
+        22,
+        443
+      ],
+      "expected_alert_count": 0,
+      "expected_detection": null
+    },
+    {
+      "key": "B1",
+      "file": "g16a-r004-acceptance.ndjson",
+      "line": 1,
+      "use": "acceptance",
+      "test": "test_detect_r004_admin_policy_attached_alerts",
+      "rule_id": "R-004",
+      "scenario": "AttachUserPolicy · detect_admin_policy",
+      "eventID": "6a160000-0000-4000-8000-000000000007",
+      "event_id": "518739e5f8fd525c200273aef31af57c56068c38a023afb140985f8018d5b69f",
+      "event_name": "AttachUserPolicy",
+      "user": "arn:aws:iam::123456789012:user/g16a-b1-iam-kang",
+      "dst_port": null,
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-004",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:iam::123456789012:user/g16a-b1-iam-kang"
+        }
+      }
+    },
+    {
+      "key": "B2",
+      "file": "g16a-r004-acceptance.ndjson",
+      "line": 2,
+      "use": "acceptance",
+      "test": "test_detect_r004_admin_policy_attached_alerts",
+      "rule_id": "R-004",
+      "scenario": "AttachRolePolicy · detect_admin_policy",
+      "eventID": "6a160000-0000-4000-8000-000000000008",
+      "event_id": "fb17aec0b12d1a99e20e626cb3659ba7075e3a19d17f47017299c4f87e805db9",
+      "event_name": "AttachRolePolicy",
+      "user": "arn:aws:sts::123456789012:assumed-role/g16a-b2-admin-role/b2-session",
+      "dst_port": null,
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-004",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:sts::123456789012:assumed-role/g16a-b2-admin-role/b2-session"
+        }
+      }
+    },
+    {
+      "key": "B3",
+      "file": "g16a-r004-acceptance.ndjson",
+      "line": 3,
+      "use": "acceptance",
+      "test": "test_detect_r004_admin_policy_attached_alerts",
+      "rule_id": "R-004",
+      "scenario": "AttachGroupPolicy · detect_admin_policy",
+      "eventID": "6a160000-0000-4000-8000-000000000009",
+      "event_id": "2376d4b6283916e7edffa4e9fa772bb61fc6d3e8d025494c683c2d6b2c7363c3",
+      "event_name": "AttachGroupPolicy",
+      "user": "arn:aws:iam::123456789012:user/g16a-b3-iam-yoon",
+      "dst_port": null,
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-004",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:iam::123456789012:user/g16a-b3-iam-yoon"
+        }
+      }
+    },
+    {
+      "key": "B4",
+      "file": "g16a-r004-acceptance.ndjson",
+      "line": 4,
+      "use": "acceptance",
+      "test": "test_detect_r004_readonly_or_detach_no_alert",
+      "rule_id": "R-004",
+      "scenario": "AttachUserPolicy · 읽기 전용 정책",
+      "eventID": "6a160000-0000-4000-8000-00000000000a",
+      "event_id": "2adebc32da4a39ea21eeadf7a30ad0112968fcc852bfa0eda71ffdca4d02910d",
+      "event_name": "AttachUserPolicy",
+      "user": "arn:aws:iam::123456789012:user/g16a-b4-iam-jang",
+      "dst_port": null,
+      "expected_alert_count": 0,
+      "expected_detection": null
+    },
+    {
+      "key": "B5",
+      "file": "g16a-r004-acceptance.ndjson",
+      "line": 5,
+      "use": "acceptance",
+      "test": "test_detect_r004_readonly_or_detach_no_alert",
+      "rule_id": "R-004",
+      "scenario": "DetachUserPolicy · detect_admin_policy",
+      "eventID": "6a160000-0000-4000-8000-00000000000b",
+      "event_id": "ccfa023787fdc7a42dffed61478bd37164e5a4e2b36ae1950f004448e6556528",
+      "event_name": "DetachUserPolicy",
+      "user": "arn:aws:iam::123456789012:user/g16a-b5-iam-lim",
+      "dst_port": null,
+      "expected_alert_count": 0,
+      "expected_detection": null
+    },
+    {
+      "key": "B6",
+      "file": "g16a-r004-acceptance.ndjson",
+      "line": 6,
+      "use": "acceptance",
+      "test": "test_detect_r004_readonly_or_detach_no_alert",
+      "rule_id": "R-004",
+      "scenario": "AttachUserPolicy · AdministratorAccess-Amplify",
+      "eventID": "6a160000-0000-4000-8000-00000000000c",
+      "event_id": "ebd7a64269095cee58dc9c4aded36e8e3f7f353cbc0650c3e5cb2d2ad68db9e3",
+      "event_name": "AttachUserPolicy",
+      "user": "arn:aws:iam::123456789012:user/g16a-b6-iam-han",
+      "dst_port": null,
+      "expected_alert_count": 0,
+      "expected_detection": null
+    },
+    {
+      "key": "D1",
+      "file": "g16a-r001-dev.ndjson",
+      "line": 1,
+      "use": "dev",
+      "test": null,
+      "rule_id": "R-001",
+      "scenario": "포트 22 · ::/0(IPv6 전체 개방)",
+      "eventID": "6a160000-0000-4000-8000-00000000000d",
+      "event_id": "e1cf79ed5a02bdbcab63e9ca9a392a61919b291ff0523bfffc1faff85afc8aa0",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-d1-dev-oh",
+      "dst_port": [
+        22
+      ],
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-001",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:iam::123456789012:user/g16a-d1-dev-oh"
+        }
+      }
+    },
+    {
+      "key": "D2",
+      "file": "g16a-r001-dev.ndjson",
+      "line": 2,
+      "use": "dev",
+      "test": null,
+      "rule_id": "R-001",
+      "scenario": "포트 범위 20~25 · 0.0.0.0/0(관리 포트와 겹침)",
+      "eventID": "6a160000-0000-4000-8000-00000000000e",
+      "event_id": "e4c35acbbd7d7734a5f1c627bf3d5d54f85b7cb52774c40ff06b15bb129b5e43",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-d2-dev-seo",
+      "dst_port": [
+        20
+      ],
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-001",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:iam::123456789012:user/g16a-d2-dev-seo"
+        }
+      }
+    },
+    {
+      "key": "D3",
+      "file": "g16a-r001-dev.ndjson",
+      "line": 3,
+      "use": "dev",
+      "test": null,
+      "rule_id": "R-001",
+      "scenario": "포트 범위 8000~8100 · 0.0.0.0/0(관리 포트와 안 겹침)",
+      "eventID": "6a160000-0000-4000-8000-00000000000f",
+      "event_id": "bea796219beba98c935b8380b10f48dcad88c5ca4c220a4b4e44516b7956ee13",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-d3-dev-shin",
+      "dst_port": [
+        8000
+      ],
+      "expected_alert_count": 0,
+      "expected_detection": null
+    },
+    {
+      "key": "D4",
+      "file": "g16a-r001-dev.ndjson",
+      "line": 4,
+      "use": "dev",
+      "test": null,
+      "rule_id": "R-001",
+      "scenario": "모든 프로토콜(-1) · 0.0.0.0/0",
+      "eventID": "6a160000-0000-4000-8000-000000000010",
+      "event_id": "46b69c716d3bf1ee5158bb43ae166b77bd7e8569e15d950aaa6f3c0bcaf6eea7",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:sts::123456789012:assumed-role/g16a-d4-infra-role/d4-session",
+      "dst_port": null,
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-001",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:sts::123456789012:assumed-role/g16a-d4-infra-role/d4-session"
+        }
+      }
+    },
+    {
+      "key": "D5",
+      "file": "g16a-r001-dev.ndjson",
+      "line": 5,
+      "use": "dev",
+      "test": null,
+      "rule_id": "R-001",
+      "scenario": "모든 프로토콜(-1) · 사설 대역",
+      "eventID": "6a160000-0000-4000-8000-000000000011",
+      "event_id": "4fc1ff6fccae42ead09f9dd7b4812d691922ad791989e12a9c5c719c49b7fe3c",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-d5-dev-kwon",
+      "dst_port": null,
+      "expected_alert_count": 0,
+      "expected_detection": null
+    },
+    {
+      "key": "D6",
+      "file": "g16a-r001-dev.ndjson",
+      "line": 6,
+      "use": "dev",
+      "test": null,
+      "rule_id": "R-001",
+      "scenario": "ICMP 항목(타입 · 코드 22) · 0.0.0.0/0",
+      "eventID": "6a160000-0000-4000-8000-000000000012",
+      "event_id": "4c58f4412ba045627eba3977ce690df8cc90b203d17ce75e39994b50f1790179",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-d6-dev-hwang",
+      "dst_port": null,
+      "expected_alert_count": 0,
+      "expected_detection": null
+    },
+    {
+      "key": "D7",
+      "file": "g16a-r001-dev.ndjson",
+      "line": 7,
+      "use": "dev",
+      "test": null,
+      "rule_id": "R-001",
+      "scenario": "ICMPv6 항목 · ::/0",
+      "eventID": "6a160000-0000-4000-8000-000000000013",
+      "event_id": "d7948e46c4d9f1f10098c8c0b6f23f87f1a909b2de4f9ac6478ea1402d3c35be",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-d7-dev-ahn",
+      "dst_port": null,
+      "expected_alert_count": 0,
+      "expected_detection": null
+    },
+    {
+      "key": "D8",
+      "file": "g16a-r001-dev.ndjson",
+      "line": 8,
+      "use": "dev",
+      "test": null,
+      "rule_id": "R-001",
+      "scenario": "포트 5141 · 0.0.0.0/0",
+      "eventID": "6a160000-0000-4000-8000-000000000014",
+      "event_id": "9531968cb6758c26a07c94f375fe4b731f3e58e9f2543e8d23423daf988e79a1",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-d8-dev-song",
+      "dst_port": [
+        5141
+      ],
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-001",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:iam::123456789012:user/g16a-d8-dev-song"
+        }
+      }
+    },
+    {
+      "key": "D9",
+      "file": "g16a-r001-dev.ndjson",
+      "line": 9,
+      "use": "dev",
+      "test": null,
+      "rule_id": "R-001",
+      "scenario": "포트 5142 · 0.0.0.0/0",
+      "eventID": "6a160000-0000-4000-8000-000000000015",
+      "event_id": "6f87fde381f6c6cc1173640b05e6531bb9a021fe4fc6af2fe15de014406ec893",
+      "event_name": "AuthorizeSecurityGroupIngress",
+      "user": "arn:aws:iam::123456789012:user/g16a-d9-dev-jeon",
+      "dst_port": [
+        5142
+      ],
+      "expected_alert_count": 1,
+      "expected_detection": {
+        "rule_id": "R-001",
+        "priority": "P1",
+        "group": {
+          "user": "arn:aws:iam::123456789012:user/g16a-d9-dev-jeon"
+        }
+      }
+    }
+  ]
+}
