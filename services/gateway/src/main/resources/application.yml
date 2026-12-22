@@ -22,6 +22,14 @@ spring:
               filters:
                 - StripPrefix=1     # /api/auth/signup -> /auth/signup
 
+            # 이벤트 검색 서비스 — 목록(G-08)과 한 건 조회(G-09). 토큰 확인과 X-User-Id는 앞의 필터가 한다(G08a-T-001).
+            - id: search
+              uri: ${SEARCH_URI:http://search:8080}
+              predicates:
+                - Path=/api/events/**
+              filters:
+                - StripPrefix=1     # /api/events -> /events · /api/events/{id} -> /events/{id}
+
             # /api가 아닌 요청은 화면으로 보낸다. 맡은 서비스가 없는 /api 경로는 화면으로 가지 않고 404다.
             - id: web
               uri: ${WEB_URI:http://web:80}
