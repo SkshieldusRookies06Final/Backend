@@ -53,6 +53,19 @@ services:
       web: { condition: service_started }
     healthcheck: *actuator
 
+  # 이벤트 검색 서비스(G08a-T-001). Elasticsearch만 읽고 PostgreSQL 계정이 없다. 밖에는 열지 않고 게이트웨이를 거쳐 받는다.
+  # Elasticsearch 서비스는 G-01이 넣는다. 그 전에는 주소가 닿지 않아도 준비 확인은 200이다(G-08 "배포와 종료").
+  search:
+    build: { context: .., dockerfile: services/search/Dockerfile }
+    env_file: [../.env, ../.env.secrets]
+    environment:
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
   # 인수조건 시험 컨테이너. 평소에는 뜨지 않는다(--profile test).
   test:
     profiles: ["test"]
