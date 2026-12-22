@@ -33,7 +33,7 @@ object MinimalMatcher {
     eventId: String,                    // detection_id의 재료
     sourceType: String,                 // 로그 소스(cloudtrail · aws_waf · web)
     occurredAt: String,                 // 이벤트가 일어난 시각(@timestamp). 없으면 ""
-    matched: Vector[RuleMatch],         // 걸림 → 하나 이상이면 알림
+    matched: Vector[RuleMatch],         // 걸림 → 하나 이상이면 알림. 규칙 번호 순(대조한 순서) — 알림의 차례는 MatchedRules가 정한다
     skipped: Vector[String],            // 조건 필드가 없어 건너뜀(on_missing = skip)
     failed: Vector[RuleFailure],        // 평가 오류(T-004)
     notMatched: Vector[String],         // 조건을 봤지만 값이 다름
@@ -47,7 +47,7 @@ object MinimalMatcher {
 
   /**
    * 걸린 규칙 하나 — UDF가 돌려주는 복합 타입의 항목이다(G06a-T-002 제약 — `{rule_id, priority, group}`).
-   * 배열 조립 · 정렬 · 대표 규칙은 G-06b(`MatchedRules`)가 한다.
+   * 차례는 `MatchedRules`를 따른다(맨 앞이 대표 규칙).
    */
   final case class MatchedRule(ruleId: String, priority: String, groupName: String, groupValue: String)
 
@@ -166,13 +166,14 @@ object MinimalMatcher {
   /**
    * 걸린 규칙이 있으면 알림 JSON 한 줄, 없으면 None. 칸은 알림 명세(02-3_Alert.md)를 따른다.
    * 규칙 여럿에 걸려도 알림은 한 건이다 — 대표 규칙이 rule_id · priority · group이 되고, 전부는 matched_rules에 담긴다.
+   * 차례와 대표 규칙은 `MatchedRules`가 정한다(위험 등급 → 규칙 번호 순, G06b-T-001).
+   * `group`은 `{그룹 키 필드 이름: 값}` 객체다(02-3 예시 `{"cloud_account": "123456789012"}`). 값이 비어도 키는 남긴다.
    * detectedAt은 테스트에서 값을 고정할 수 있게 밖에서 받는다.
    */
   def alertJson(evaluation: EventEvaluation, detectedAt: Instant = Instant.now()): Option[String] = {
     if (evaluation.matched.isEmpty) return None
 
-    // 대표 규칙: 지금은 걸린 것 가운데 첫 번째(id 순). G-06b에서 위험 등급 순 → 같으면 id 순으로 바꾼다
-    val ordered = evaluation.matched
+    val ordered = MatchedRules.ordered(evaluation.matched)   // 맨 앞이 대표 규칙
     val head    = ordered.head
 
     val root = mapper.createObjectNode()
@@ -183,18 +184,14 @@ object MinimalMatcher {
     root.put("source_type", evaluation.sourceType)
     root.put("priority", head.priority)
 
-    val group = root.putObject("group")
-    group.put("name", head.groupName)
-    group.put("value", head.groupValue)
+    root.putObject("group").put(head.groupName, head.groupValue)
 
     val matchedRules = root.putArray("matched_rules")
     ordered.foreach { match_ =>
       val item = matchedRules.addObject()
       item.put("rule_id", match_.ruleId)
       item.put("priority", match_.priority)
-      val itemGroup = item.putObject("group")
-      itemGroup.put("name", match_.groupName)
-      itemGroup.put("value", match_.groupValue)
+      item.putObject("group").put(match_.groupName, match_.groupValue)
     }
 
     root.put("occurred_at", evaluation.occurredAt)
@@ -224,15 +221,16 @@ object MinimalMatcher {
         evaluateEvent(ruleSet, event) match {
           case Left(reason) => unreadable(reason, sourceType)
           case Right(ev) =>
+            val ordered = MatchedRules.ordered(ev.matched)   // 알림 JSON · 메시지 키 · matched가 같은 대표 규칙을 쓴다
             val error =
               if (ev.failed.isEmpty) None
               else Some(ev.failed.map(f => s"${f.ruleId}: ${f.reason}").mkString(" / "))
             DetectOutcome(
               alert = alertJson(ev, Instant.ofEpochMilli(detectedAtMillis)),
-              alertKey = ev.matched.headOption.map(alertKey),
+              alertKey = ordered.headOption.map(alertKey),
               ruleError = error,
               sourceType = sourceType,
-              matched = ev.matched.map(m => MatchedRule(m.ruleId, m.priority, m.groupName, m.groupValue))
+              matched = ordered.map(m => MatchedRule(m.ruleId, m.priority, m.groupName, m.groupValue))
             )
         }
     }
@@ -249,7 +247,7 @@ object MinimalMatcher {
 
   /**
    * 알림의 Kafka 키 — `대표 규칙 번호|그룹 값`. 같은 규칙 · 같은 그룹의 알림이 같은 파티션에 모인다
-   * (쓰는 순서까지 보장하지는 않는다). 대표 규칙은 `alertJson`과 같은 것(걸린 것 가운데 첫 번째)을 쓴다.
+   * (쓰는 순서까지 보장하지는 않는다). 대표 규칙은 `alertJson`과 같은 것(`MatchedRules`의 맨 앞)을 쓴다.
    */
   def alertKey(head: RuleMatch): String = s"${head.ruleId}|${head.groupValue}"
 

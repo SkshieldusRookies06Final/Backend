@@ -593,7 +593,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     firstAlerts.size shouldBe 1
     parsedAlert(firstAlerts.head._2).get("rule_id").asText() shouldBe "R-002"
     parsedAlert(firstAlerts.head._2).get("priority").asText() shouldBe "P1"
-    parsedAlert(firstAlerts.head._2).get("group").get("value").asText() shouldBe "123456789012"
+    parsedAlert(firstAlerts.head._2).get("group").get("cloud_account").asText() shouldBe "123456789012"   // {그룹 키 필드: 값}
     firstAlerts.head._1 shouldBe "R-002|123456789012" // 메시지 키 = 대표 규칙 번호 + 그룹 키 값
 
     // (2) 규칙 창에서 새 규칙을 등록한다 — 코드는 한 줄도 고치지 않는다
@@ -618,8 +618,8 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     val byRule = secondAlerts.map { case (key, json) => parsedAlert(json).get("rule_id").asText() -> parsedAlert(json) }.toMap
     byRule.keySet shouldBe Set("R-002", "R-905")
     byRule("R-905").get("priority").asText() shouldBe "P2"                                  // 그 행의 위험 등급
-    byRule("R-905").get("group").get("name").asText() shouldBe "src_ip"
-    byRule("R-905").get("group").get("value").asText() shouldBe "203.0.113.9"
+    byRule("R-905").get("group").get("src_ip").asText() shouldBe "203.0.113.9"              // 그 행의 그룹 키 필드
+    byRule("R-905").get("group").size() shouldBe 1
     byRule("R-905").get("engine").asText() shouldBe "simple"
     byRule("R-905").get("source_type").asText() shouldBe "cloudtrail"
     byRule("R-905").get("occurred_at").asText() shouldBe "2026-12-14T08:05:00Z"

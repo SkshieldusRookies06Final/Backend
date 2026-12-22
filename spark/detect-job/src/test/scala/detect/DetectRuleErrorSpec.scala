@@ -211,7 +211,7 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
     val (key, value) = alerts.head
     key shouldBe "R-004|user-e-key"                                   // RawRule 의 group_by = user
     val alert = mapper.readTree(value)
-    key shouldBe alert.get("rule_id").asText() + "|" + alert.get("group").get("value").asText()
+    key shouldBe alert.get("rule_id").asText() + "|" + alert.get("group").get("user").asText()   // group = {그룹 키 필드: 값}
   }
 
   it should "event_id 가 없어 대조하지 못한 이벤트도 DLQ 키는 source_type 이다" in {
