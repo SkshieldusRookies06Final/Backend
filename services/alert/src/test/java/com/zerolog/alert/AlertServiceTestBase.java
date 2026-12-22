@@ -34,7 +34,7 @@ public abstract class AlertServiceTestBase {
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     @LocalServerPort
-    int port;
+    protected int port;
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {

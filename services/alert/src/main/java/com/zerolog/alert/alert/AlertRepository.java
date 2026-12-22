@@ -91,6 +91,18 @@ public class AlertRepository {
                 window);
     }
 
+    /** 스트림 커서의 시작점 — 가장 큰 알림 번호, 없으면 0(G07e-T-001). */
+    public long maxId() {
+        Long max = jdbc.queryForObject("SELECT COALESCE(max(id), 0) FROM alerts", new MapSqlParameterSource(), Long.class);
+        return max == null ? 0 : max;
+    }
+
+    /** 커서 뒤의 알림을 번호 순으로 `limit`건까지. 응답 모양은 목록과 같다(G07e-T-001). */
+    public List<AlertView> findAfter(long cursor, int limit) {
+        return jdbc.query(SELECT_VIEW + " WHERE a.id > :cursor ORDER BY a.id LIMIT :limit",
+                new MapSqlParameterSource().addValue("cursor", cursor).addValue("limit", limit), viewMapper);
+    }
+
     /** 응답의 키 순서를 지키려고 LinkedHashMap에 담는다(키, 열 이름이 번갈아 온다). */
     private static Map<String, Long> counts(Map<String, Object> row, String... keyAndColumn) {
         Map<String, Long> out = new LinkedHashMap<>();

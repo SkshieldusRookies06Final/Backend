@@ -23,6 +23,9 @@ alert:
   list-limit: 100
   # 요약의 "최근" 시간 창(alert_summary_window_minutes)
   summary-window-minutes: 60
+  # 스트림(G07e-T-001): 새 알림을 찾는 주기(alert_stream_poll_seconds)와 ': ping' 주기(alert_stream_heartbeat_seconds)
+  stream-poll-seconds: 1
+  stream-heartbeat-seconds: 15
 
 management:
   endpoints:

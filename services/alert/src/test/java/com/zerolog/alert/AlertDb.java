@@ -104,6 +104,13 @@ public final class AlertDb {
     }
 
     /** 시험마다 다른 소문자 16진수 64자. */
+    /** 시험 준비로 관리 계정에서 SQL 한 줄을 돌린다(예: 넣은 알림의 상태 바꾸기). */
+    public void execute(String sql) throws SQLException {
+        try (Connection c = admin()) {
+            c.createStatement().execute(sql);
+        }
+    }
+
     private static String detectionId() {
         return (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
     }
