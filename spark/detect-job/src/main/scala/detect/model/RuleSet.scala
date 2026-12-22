@@ -2,9 +2,7 @@ package detect.model
 
 import java.time.Instant
 
-/**
- * 한 번 읽어 온 규칙셋 묶음 — 드라이버가 만들어 executor로 브로드캐스트하는 "이번 배치의 규칙 창고".
- *
+/** 한 번 읽어 온 규칙셋 묶음
  * 쓰는 규칙만이 아니라 형식이 틀려 뺀 행(`rejected`)과 서명까지 함께 담는다.
  */
 final case class RuleSet(
@@ -41,6 +39,7 @@ final case class RuleSet(
     if (stamps.isEmpty) None else Some(stamps.maxBy(_._2))
   }
 }
+
 
 object RuleSet {
   sealed trait Source extends Serializable

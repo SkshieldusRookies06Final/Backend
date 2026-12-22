@@ -4,9 +4,7 @@ import java.time.Instant
 
 import detect.model.{DetectRule, RawRuleRow, RuleSet}
 
-/**
- * 날것 행들이 검증을 거친 후, 규칙행이 되어 규칙셋으로 만들어지는 곳.
- */
+/** 날것 행들이 검증을 거친 후, 규칙행이 되어 규칙셋으로 만들어지는 곳. */
 object RuleSetBuilder {
 
   /**

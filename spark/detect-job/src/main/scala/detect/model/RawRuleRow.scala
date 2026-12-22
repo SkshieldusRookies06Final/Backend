@@ -6,7 +6,6 @@ import java.time.Instant
  * DB에서 갓 읽은 날것 한 행(검증 전).
  *
  * 탐지 규칙 테이블의 칸 가운데 대조에 쓰는 일곱 칸과 `updated_at`만 담는다.
- * `name` · `description`은 표시용이라 읽지 않는다 — G-06 명세 「탐지 규칙 테이블」.
  */
 final case class RawRuleRow(
     id: String,                          // 규칙 번호(형식 검사 전) — `R-` + 숫자 세 자리가 아니어도 일단 담는다

@@ -4,7 +4,6 @@ import java.time.Instant
 
 import com.google.re2j.Pattern
 
-
 final case class DetectRule(
     id: String,                            // 규칙 번호 — `R-` + 숫자 세 자리(예: `R-002`). 알림의 rule_id가 된다
     engine: String,                        // 어느 방식으로 대조할지 — 지금은 `simple` · `threshold` 둘뿐

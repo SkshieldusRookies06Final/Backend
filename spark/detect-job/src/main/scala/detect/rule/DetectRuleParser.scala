@@ -16,13 +16,7 @@ private[detect] object DetectRuleParser {
 
   private def mapper: ObjectMapper = Holder.mapper
 
-  /**
-   * DB에서 읽은 날것 한 행을 규칙으로 바꾼다.
-   *
-   * 틀린 점이 하나라도 있으면 `Left(이유들)`이고, 그 행은 형식 틀린 규칙 행으로 빠진다
-   * (G-06a 「형식이 틀린 규칙 행은 그 규칙만 빼고 진행한다」).
-   * 이유를 하나만 돌려주지 않고 모아 돌려주는 이유는, 사용자가 행을 한 번에 다 고칠 수 있게 하려는 것이다.
-   */
+  /** DB에서 읽은 날것 한 행을 규칙으로 바꾼다. */
   def fromRow(row: RawRuleRow): Either[Vector[String], DetectRule] = {
     val problems = Vector.newBuilder[String]
 
@@ -78,17 +72,6 @@ private[detect] object DetectRuleParser {
 
   /**
    * 조건 JSON 문자열을 `Condition`으로 바꾼다. 읽히지 않거나 모양이 다르면 `Left(이유)`.
-   *
-   * 모양: 최상위 키는 `all` · `any` 가운데 **하나**다.
-   *  - `{"all": [칸, 칸, ...]}` — 전부 맞아야 일치다(AND). 칸은 조건 줄이거나 `{"any": [줄, ...]}` 블록이다
-   *  - `{"any": [줄, 줄, ...]}` — 하나라도 맞으면 일치다(OR). 칸은 조건 줄뿐이다
-   *  - 중첩은 한 단계다 — `all` 안의 `any` 블록까지. `any` 안에 `all` · `any`를 또 넣지 않는다
-   * 줄 하나: `{"field": 필드, "op": 연산자, "value": 값}`
-   *  - `equal` · `in` · `contains` · `regex` — 값 하나용. `in`의 값은 스칼라 목록, `regex`의 값은 정규식(RE2/J 문법)이다
-   *  - `not_in` · `not_regex` — `in` · `regex`를 뒤집은 것. 값이 있을 때만 뒤집는다
-   *  - `prefix` — 목록 값 필드용(`rule_labels`). 값은 앞부분 문자열이다
-   *  - 필드가 `raw.`로 시작하면 원본 `raw`를 JSON으로 읽어 그 안쪽 경로를 본다. 이때 연산자는 `equal` · `ip_permission`만 쓴다
-   *  - `ip_permission` — `raw` 권한 항목 검사. 값은 `{"cidrs": [대역...], "ports": [포트...]}`
    */
   private def parseCondition(json: String): Either[String, Condition] = {
     if (json == null || json.trim.isEmpty) return Left("condition 이 비었다")

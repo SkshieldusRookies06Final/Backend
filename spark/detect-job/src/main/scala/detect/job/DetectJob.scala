@@ -10,12 +10,11 @@ import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions.{col, lit, struct, to_json, udf}
 import org.apache.spark.sql.streaming.Trigger
 
-/**
- * 규칙은 **시작할 때 한 번, 그 뒤로는 규칙 변경 신호(`rules_changed`)를 받았을 때만** 드라이버가 다시 읽는다(`RuleRefresher`). 배치는 DB를 읽지 않는다.
- * 브로드캐스트(executor로 규칙을 내려보내는 일)는 **배치 시작 때, 서명이 바뀌었을 때만** 한다.
+/** 규칙을 < 시작, `rules_changed`에서 신호가 왔을 때 > driver가 다시 읽는다.
+ * 배치는 current만을 확인하며 서명이 다를 시, 브로드캐스트가 일어난다.
  */
 object DetectJob {
-  /**  배치 결과를 내보내는 함수의 모양 — 운영 : Kafka(kafkaWriter), 테스트 : 메모리 */
+  /**  배치 결과를 내보내는 함수의 모양 — 운영 : Kafka(kafkaWriter)*/
   type AlertWrite = (DataFrame, Long) => Unit
   type DlqWrite = (DataFrame, Long) => Unit
 
@@ -33,20 +32,14 @@ object DetectJob {
     write: AlertWrite,
     writeDlq: DlqWrite
   ): BatchOutcome = {
-    // 배치는 DB를 읽지 않는다 — RuleRefresher가 마지막으로 읽어 둔 규칙셋을 쓴다(main이 시작 전에 awaitRules로 한 번 읽는다)
     val ruleSet = rules.current.getOrElse(
-      throw new IllegalStateException("규칙을 아직 한 번도 읽지 못했다 — 배치를 시작하기 전에 RuleLoader.awaitRules로 읽어야 한다")
+      throw new IllegalStateException("규칙을 아직 한 번도 읽지 못했다")
     )
 
-    // 배치 경계에서만 브로드캐스트를 바꾼다 — 서명이 같으면 직전 것을 그대로 쓴다
     val (broadcastRules, redeployed) = broadcaster.acquire(ruleSet)
-
-    // 탐지 결과의 detected_at — 드라이버가 배치마다 한 번 정해 UDF에 넘긴다(UDF 안에서 현재 시각을 읽지 않는다)
     val detectedAtMillis = System.currentTimeMillis()
 
-    // executor에서 도는 평가 UDF — 브로드캐스트된 규칙셋만 본다(DB 접속 없음, 직렬화 가능한 값만).
-    // 함수는 순수하지만 asNondeterministic으로 표시한다: 아래에서 결과 칸을 두 번(알림 · DLQ) 꺼내 쓰는데,
-    // 최적화기가 UDF를 칸마다 복제해 같은 이벤트를 두 번 대조하지 않게 막으려는 것이다.
+    // executor에서 도는 평가 UDF 생성
     val detect =
       udf((eventJson: String, atMillis: Long) => MinimalMatcher.detect(broadcastRules.value, eventJson, atMillis))
         .asNondeterministic()
@@ -59,15 +52,13 @@ object DetectJob {
 
     try {
       val alerts = evaluated
-        .where(col("out.alert").isNotNull)                   // 걸린 규칙이 없는 이벤트는 알림이 없다
+        .where(col("out.alert").isNotNull)
         .select(
           // 키: `대표 규칙 번호|그룹 값` — UDF가 이벤트를 대조하면서 만들어 둔 값(MinimalMatcher.alertKey)
           col("out.alertKey").as("key"),
           col("out.alert").as("value")
         )
 
-      // 평가 오류 → 정규화 후 DLQ. 값은 stage · reason · original 세 칸뿐이고 original은 받은 이벤트 문자열 그대로,
-      // 키는 로그 소스 값이다(02-2 「처리 실패 메시지 — DLQ」 · ADR-145). 사유의 자세한 글은 DLQ에 싣지 않는다(칸이 셋뿐).
       val ruleErrors = evaluated
         .where(col("out.ruleError").isNotNull)
         .select(
@@ -82,7 +73,7 @@ object DetectJob {
     BatchOutcome(
       batchId = batchId,
       ruleSet = ruleSet,
-      rulesChanged = redeployed,             // 이번 배치부터 새 규칙셋으로 바뀌었다(서명이 바뀌어 다시 배포했다)
+      rulesChanged = redeployed,
       redeployed = redeployed,
       keptLastKnownGood = rules.keptLastKnownGood
     )

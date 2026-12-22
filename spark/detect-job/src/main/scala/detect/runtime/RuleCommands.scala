@@ -21,7 +21,6 @@ object RuleCommands {
 
   private object Holder { val mapper = new ObjectMapper() }
 
-  /** 이 메시지가 "규칙이 바뀌었다" 신호인지. */
   def isRulesChanged(value: String): Boolean =
     value != null && Try {
       val node = Holder.mapper.readTree(value)

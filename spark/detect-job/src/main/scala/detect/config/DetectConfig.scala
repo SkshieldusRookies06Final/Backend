@@ -48,10 +48,9 @@ final case class DetectConfig(
 object DetectConfig {
 
   private val ValidLogLevels =
-    Set("ALL", "DEBUG", "ERROR", "FATAL", "INFO", "OFF", "TRACE", "WARN")
+    Set( "ALL", "OFF", "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL" )
 
-  /**
-   * 환경 변수로 설정을 만든다. 틀린 값은 모아 두었다가 한 번에 알리고 멈춘다.
+  /** Spark의 기본 설정을 받아들인다. ( 환경변수를 이용함, local에서는 default 값을 이용 )
    * (DB를 기다리기 전, 프로세스 시작 직후에 걸러내는 것이 목적이다)
    */
   def fromEnv(env: Map[String, String] = sys.env): DetectConfig = {
