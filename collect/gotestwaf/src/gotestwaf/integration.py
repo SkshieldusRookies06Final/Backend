@@ -334,7 +334,10 @@ def make_http_events_fetcher(
     timeout: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
     getter: HttpGetter | None = None,
 ) -> EventsFetcher:
-    """GET /events 엔드포인트에서 AWS WAF allow 이벤트를 조회하는 기본 fetcher를 만든다."""
+    """GET /events에서 AWS WAF 이벤트를 조회하는 기본 fetcher를 만든다.
+
+    쿼리는 G-08 명세의 요청 표를 따른다. action은 표에 없어 400이므로 받은 뒤에 거른다.
+    """
     get_fn = getter or _default_http_get
     base_url = endpoint_url.strip()
     headers = {"Authorization": f"Bearer {token.strip()}", "Accept": "application/json"}
@@ -344,9 +347,8 @@ def make_http_events_fetcher(
             {
                 "source_type": "aws_waf",
                 "src_ip": source_ip.strip(),
-                "action": "allow",
-                "start": _format_utc_iso(started_at),
-                "end": _format_utc_iso(upper_bound),
+                "from": _format_utc_iso(started_at),
+                "to": _format_utc_iso(upper_bound),
             }
         )
         url = f"{base_url}?{query}"
@@ -508,6 +510,12 @@ def run_cloud_integration_suite(
     if not target_mappings:
         raise PreconditionError("실행할 필수 공격 기법이 비어 있습니다.")
 
+    # 실제로 GoTestWAF를 부를 때만 본다. 공격을 하나라도 보내기 전에 멈춘다.
+    if command_runner is None:
+        unsupported = [m.technique for m in target_mappings if not m.test_case]
+        if unsupported:
+            raise PreconditionError(f"GoTestWAF 0.5.11에 맞는 시험이 없는 기법입니다: {', '.join(unsupported)}")
+
     clock = now_fn or (lambda: datetime.now(timezone.utc))
     sleeper = sleep_fn or time.sleep
     fetch_events = events_fetcher or make_http_events_fetcher(
@@ -555,6 +563,9 @@ def run_cloud_integration_suite(
                     docker_image=config.docker_image,
                     binary_path=config.binary_path,
                     skip_waf_block_check=config.skip_waf_block_check,
+                    test_set=mapping.test_set or None,
+                    test_case=mapping.test_case or None,
+                    skip_prechecks=True,
                     command_runner=command_runner,
                 )
                 last_finished_at = exec_result.ended_at

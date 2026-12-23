@@ -32,6 +32,9 @@ class TechniqueMapping:
     status: str
     dev_patterns: tuple[str, ...]
     eval_patterns: tuple[str, ...]
+    # GoTestWAF 0.5.11의 testcases/<test_set>/<test_case>.yml. 맞는 시험이 없는 기법은 빈 문자열이다.
+    test_set: str = ""
+    test_case: str = ""
 
 
 @dataclass(frozen=True)
@@ -134,6 +137,14 @@ def parse_technique_map(data: dict) -> TechniqueRuleMap:
         total_dev += len(dev_patterns)
         total_eval += len(eval_patterns)
 
+        raw_case = entry.get("gotestwaf") or {}
+        if not isinstance(raw_case, dict):
+            raise MappingError(f"{technique}: gotestwaf는 객체여야 합니다.")
+        test_set = str(raw_case.get("test_set", "")).strip()
+        test_case = str(raw_case.get("test_case", "")).strip()
+        if bool(test_set) != bool(test_case):
+            raise MappingError(f"{technique}: gotestwaf의 test_set과 test_case는 함께 있어야 합니다.")
+
         raw_targets = entry.get("inspect_targets") or []
         parsed[technique] = TechniqueMapping(
             technique=technique,
@@ -146,6 +157,8 @@ def parse_technique_map(data: dict) -> TechniqueRuleMap:
             status=status,
             dev_patterns=dev_patterns,
             eval_patterns=eval_patterns,
+            test_set=test_set,
+            test_case=test_case,
         )
 
     total_patterns = total_dev + total_eval

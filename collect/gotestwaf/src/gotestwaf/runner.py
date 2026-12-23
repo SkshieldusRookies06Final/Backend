@@ -17,7 +17,8 @@ from urllib.parse import urlsplit
 
 MAX_REQUESTS_PER_SECOND = 2
 MIN_RUN_INTERVAL_SECONDS = 120
-DEFAULT_SEND_DELAY_MS = 550
+# 시작할 때 지연 없이 나가는 확인 요청 2건과 첫 공격 요청이 같은 1초에 들지 않게 1000ms로 둔다.
+DEFAULT_SEND_DELAY_MS = 1000
 DEFAULT_RANDOM_DELAY_MS = 100
 DEFAULT_WORKERS = 1
 ALLOWED_PURPOSES = frozenset({"dev", "eval", "demo"})
@@ -151,6 +152,8 @@ def build_gotestwaf_args(
     report_format: str | None = None,
     no_email_report: bool = False,
     test_case: str | None = None,
+    test_set: str | None = None,
+    skip_prechecks: bool = False,
 ) -> list[str]:
     """G18-T-002: 속도 상한을 검증한 뒤 GoTestWAF 0.5.11 CLI 인자 목록을 조립한다."""
     effective_rate = rate or RateLimitConfig()
@@ -166,12 +169,16 @@ def build_gotestwaf_args(
         "--workers",
         str(effective_rate.workers),
     ]
-    if config.technique.strip():
-        args.extend(["--testSet", config.technique.strip()])
+    selected_set = (test_set or config.technique).strip()
+    if selected_set:
+        args.extend(["--testSet", selected_set])
     if test_case and test_case.strip():
         args.extend(["--testCase", test_case.strip()])
     if skip_waf_block_check:
         args.append("--skipWAFBlockCheck")
+    if skip_prechecks:
+        # 이 확인 요청들은 sendDelay를 지키지 않고 한꺼번에 나가므로 초당 상한을 넘긴다.
+        args.extend(["--skipWAFIdentification", "--skipGraphQLCheck", "--skipGRPCCheck"])
     if report_format and report_format.strip():
         args.extend(["--reportFormat", report_format.strip()])
     if no_email_report:
@@ -190,6 +197,8 @@ def build_execution_command(
     report_format: str | None = "none",
     no_email_report: bool = True,
     test_case: str | None = None,
+    test_set: str | None = None,
+    skip_prechecks: bool = False,
 ) -> list[str]:
     """G18-T-005: GoTestWAF 0.5.11을 Docker(기본) 또는 바이너리로 실행할 명령을 조립한다."""
     mode = (execution_mode or "").strip().lower()
@@ -204,6 +213,8 @@ def build_execution_command(
         report_format=report_format,
         no_email_report=no_email_report,
         test_case=test_case,
+        test_set=test_set,
+        skip_prechecks=skip_prechecks,
     )
     if mode == "docker":
         image = (docker_image or "").strip()
@@ -241,6 +252,8 @@ def execute_gotestwaf(
     report_format: str | None = "none",
     no_email_report: bool = True,
     test_case: str | None = None,
+    test_set: str | None = None,
+    skip_prechecks: bool = False,
     command_runner: CommandRunner | None = None,
     raise_on_error: bool = True,
 ) -> ExecutionResult:
@@ -260,6 +273,8 @@ def execute_gotestwaf(
         report_format=report_format,
         no_email_report=no_email_report,
         test_case=test_case,
+        test_set=test_set,
+        skip_prechecks=skip_prechecks,
     )
 
     runner_fn = command_runner or _default_command_runner

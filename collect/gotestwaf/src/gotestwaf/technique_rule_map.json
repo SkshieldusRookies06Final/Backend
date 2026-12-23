@@ -9,6 +9,7 @@
   "mappings": [
     {
       "technique": "sqli",
+      "gotestwaf": {"test_set": "community", "test_case": "community-sqli"},
       "expected_rules": ["R-006"],
       "name": "SQL Injection",
       "priority": "P2",
@@ -33,6 +34,7 @@
     },
     {
       "technique": "xss",
+      "gotestwaf": {"test_set": "community", "test_case": "community-xss"},
       "expected_rules": ["R-007"],
       "name": "XSS",
       "priority": "P2",
@@ -57,6 +59,7 @@
     },
     {
       "technique": "lfi",
+      "gotestwaf": {"test_set": "owasp", "test_case": "path-traversal"},
       "expected_rules": ["R-008"],
       "name": "Path Traversal · LFI",
       "priority": "P2",
@@ -105,6 +108,7 @@
     },
     {
       "technique": "cmdi",
+      "gotestwaf": {"test_set": "owasp", "test_case": "rce"},
       "expected_rules": ["R-011"],
       "name": "OS Command Injection",
       "priority": "P1",
@@ -129,6 +133,7 @@
     },
     {
       "technique": "log4j",
+      "gotestwaf": {"test_set": "community", "test_case": "community-user-agent"},
       "expected_rules": ["R-012"],
       "name": "Log4j RCE",
       "priority": "P1",
@@ -153,6 +158,7 @@
     },
     {
       "technique": "ldap",
+      "gotestwaf": {"test_set": "owasp", "test_case": "ldap-injection"},
       "expected_rules": ["R-013"],
       "name": "LDAP Injection",
       "priority": "P2",
@@ -177,6 +183,7 @@
     },
     {
       "technique": "ssti",
+      "gotestwaf": {"test_set": "owasp", "test_case": "sst-injection"},
       "expected_rules": ["R-014"],
       "name": "SSTI",
       "priority": "P1",
@@ -201,6 +208,7 @@
     },
     {
       "technique": "crlf",
+      "gotestwaf": {"test_set": "owasp", "test_case": "crlf"},
       "expected_rules": ["R-015"],
       "name": "CRLF Injection",
       "priority": "P2",
@@ -225,6 +233,7 @@
     },
     {
       "technique": "ssi",
+      "gotestwaf": {"test_set": "owasp", "test_case": "ss-include"},
       "expected_rules": ["R-016"],
       "name": "SSI Injection",
       "priority": "P1",
@@ -297,6 +306,7 @@
     },
     {
       "technique": "scanner",
+      "gotestwaf": {"test_set": "community", "test_case": "community-user-agent"},
       "expected_rules": ["R-019"],
       "name": "악성 스캐너 접근 의심",
       "priority": "P3",
@@ -393,6 +403,7 @@
     },
     {
       "technique": "nosqli",
+      "gotestwaf": {"test_set": "owasp", "test_case": "nosql-injection"},
       "expected_rules": ["R-023"],
       "name": "NoSQL Injection",
       "priority": "P2",

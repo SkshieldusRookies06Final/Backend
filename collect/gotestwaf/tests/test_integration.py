@@ -357,7 +357,9 @@ def test_http_fetchers_build_authenticated_queries_and_handle_errors() -> None:
     assert events_fn("198.51.100.42", start, end) == [{"id": "1"}]
     assert alerts_fn("198.51.100.42", start, end) == [{"id": "1"}]
     assert "source_type=aws_waf" in captured[0][0]
-    assert "action=allow" in captured[0][0]
+    # G-08 요청 표에 없는 쿼리(action·start·end)를 보내면 400이다.
+    assert "from=2026-12-23" in captured[0][0] and "to=2026-12-23" in captured[0][0]
+    assert "action=" not in captured[0][0] and "start=" not in captured[0][0]
     assert captured[0][1]["Authorization"] == "Bearer tok-1"
     assert "src_ip=198.51.100.42" in captured[1][0]
 
@@ -406,3 +408,29 @@ def test_cli_parses_options_and_returns_exit_2_on_precondition_failure() -> None
         ]
     )
     assert exit_code == 2
+
+
+def test_real_execution_rejects_technique_without_gotestwaf_case() -> None:
+    """GoTestWAF에 맞는 시험이 없는 기법은 공격을 보내기 전에 거절한다."""
+    cfg = IntegrationConfig(
+        target_url="http://juice.example.internal",
+        allowed_target="http://juice.example.internal",
+        source_ip="198.51.100.42",
+        api_base_url="http://soc.example.internal/api",
+        token="tok",
+        purpose="dev",
+        execution_mode="binary",
+        binary_path="/nonexistent/gotestwaf",
+        techniques=("sqli", "rfi"),
+    )
+    with pytest.raises(PreconditionError, match="rfi"):
+        run_cloud_integration_suite(cfg)
+
+
+def test_command_uses_gotestwaf_case_and_skips_unpaced_prechecks() -> None:
+    """기법 이름이 아니라 GoTestWAF의 시험 묶음·시험 이름을 넘기고, 지연 없는 사전 요청을 끈다."""
+    cfg = RunConfig(target_url="http://juice.example.internal", purpose="dev", technique="sqli", expected_rules=["R-006"])
+    cmd = build_execution_command(cfg, test_set="community", test_case="community-sqli", skip_prechecks=True)
+    assert cmd[cmd.index("--testSet") + 1] == "community"
+    assert cmd[cmd.index("--testCase") + 1] == "community-sqli"
+    assert {"--skipWAFIdentification", "--skipGraphQLCheck", "--skipGRPCCheck"} <= set(cmd)

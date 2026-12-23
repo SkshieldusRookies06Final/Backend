@@ -64,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--purpose",
-        default=os.environ.get("GOTESTWAF_PURPOSE", "eval"),
+        default=os.environ.get("GOTESTWAF_PURPOSE", ""),
         help="실행 용도 (dev | eval | demo, 필수)",
     )
     parser.add_argument(
