@@ -7,23 +7,25 @@ import detect.model.RuleSet
 import detect.rule.RuleHashing
 import detect.runtime.{KafkaIO, RuleBroadcaster, RuleCommands, SparkSessions}
 import org.apache.spark.sql.DataFrame
-import org.apache.spark.sql.functions.{col, lit, struct, to_json, udf}
+import org.apache.spark.sql.functions._
 import org.apache.spark.sql.streaming.Trigger
 
-/** 규칙을 < 시작, `rules_changed`에서 신호가 왔을 때 > driver가 다시 읽는다.
- * 배치는 current만을 확인하며 서명이 다를 시, 브로드캐스트가 일어난다.
- */
+/** 규칙을 [시작, `rules_changed`에서 신호가 왔을 때] driver가 다시 읽는다.
+ * 배치는 current만을 확인하며 서명이 다를 시, 브로드캐스트가 일어난다. */
 object DetectJob {
-  /**  배치 결과를 내보내는 함수의 모양 — 운영 : Kafka(kafkaWriter)*/
+  /**  배치 결과를 내보내는 함수의 모양 — 운영 : Kafka(kafkaWriter) */
   type AlertWrite = (DataFrame, Long) => Unit
   type DlqWrite = (DataFrame, Long) => Unit
 
+  // kafka.dql용 오류 영역, 오류 이유
   val DlqStage: String      = "detect"
   val RuleErrorCode: String = "RULE_ERROR"
 
+  // 브로커와 토픽을 지정하고 AlertWrite를 만들어 KafkaIO.write를 사용할 수 있게하는 함수
   def kafkaWriter(bootstrap: String, topic: String): AlertWrite =
-    (alerts : DataFrame, _: Long) => KafkaIO.write(alerts, bootstrap, topic)
+    (alerts: DataFrame, _: Long) => KafkaIO.write(alerts, bootstrap, topic)
 
+  // 배치마다 진행되는 전체 틀
   def processBatch(
     rules: RuleRefresher,
     broadcaster : RuleBroadcaster,
@@ -32,23 +34,24 @@ object DetectJob {
     write: AlertWrite,
     writeDlq: DlqWrite
   ): BatchOutcome = {
+    // 마지막으로 읽은 규칙셋 — 한 번도 못 읽었으면(None) 오류
     val ruleSet = rules.current.getOrElse(
       throw new IllegalStateException("규칙을 아직 한 번도 읽지 못했다")
     )
 
+    // 
     val (broadcastRules, redeployed) = broadcaster.acquire(ruleSet)
     val detectedAtMillis = System.currentTimeMillis()
 
-    // executor에서 도는 평가 UDF 생성
     val detect =
       udf((eventJson: String, atMillis: Long) => MinimalMatcher.detect(broadcastRules.value, eventJson, atMillis))
         .asNondeterministic()
 
     val evaluated = batch
-      .select(col("json"))                                   // Kafka 메시지 값(이벤트 JSON 문자열)
-      .where(col("json").isNotNull)                          // 값이 빈 메시지는 대조할 것이 없다
-      .select(col("json"), detect(col("json"), lit(detectedAtMillis)).as("out"))  // 규칙에 대어 본다(executor에서 병렬로)
-      .persist()                                             // 알림 · DLQ 두 번 쓰는 동안 Kafka를 다시 읽거나 다시 대조하지 않게
+      .select(col("json"))
+      .where(col("json").isNotNull)
+      .select(col("json"), detect(col("json"), lit(detectedAtMillis)).as("out"))
+      .persist()
 
     try {
       val alerts = evaluated
@@ -80,37 +83,44 @@ object DetectJob {
   }
 
   def main(args: Array[String]): Unit = {
+    // 기본 세팅 부분 ( DetectModel 기본 설정, SparkSession 설정 )
     val config = DetectConfig.fromEnv()
     val spark = SparkSessions.create(config)
 
+    // Spark 노출 로그 수준 선정
     spark.sparkContext.setLogLevel(config.logLevel)
     println(config.describe)
 
+    // RuleLoader와 그에 맞는 룰 읽는 방법 설정 - BroadCaster 설정
     val loader = new RuleLoader(new JdbcRuleRowSource(config.db), AlarmSink.OperationLog)
     val broadcaster = new RuleBroadcaster(spark)
 
+    // 현재 DB에 올라와있는 룰 처음 읽어오기 시도 ( 이 경우, 못 읽어오면 탐지를 시도할 수 있는 이전 규칙 세트가 없기에 콜드 스타트에 걸린다. )
     val set = loader.awaitRules(config.ruleWaitMillis)
     println(s"규칙 ${set.size}개를 읽었다 — 서명 ${set.signature}${DetectJob.lastUpdatedText(set)}")
     println(s"  규칙 번호: ${set.ruleIds.mkString(", ")}")
     if (set.hasThresholds)
       println(s"  건수(threshold) 규칙 ${set.thresholdCount}개는 G-25a 가 맡는다 — 번호: ${set.thresholdIds.mkString(", ")}")
 
+    // 거절된 규칙이 존재할 경우, 처리 방식
     if (set.rejected.nonEmpty) {
       val details = set.rejected
         .map(rejected => rejected.id + "(" + rejected.reasons.mkString("; ") + ")")
         .mkString(", ")
-      println(s"  형식이 틀려 뺀 행 ${set.rejected.size}개: $details")
+      AlarmSink.logger.warn(s"[start] 형식이 틀려 뺀 규칙 행 ${set.rejected.size}개 — $details")
     }
+
+    // 규칙셋이 비어있을 경우, 처리 방식
     if (set.isEmpty)
       AlarmSink.logger.warn(s"[start] ${DetectJob.emptyRuleReason(set)}")
 
-    // 규칙 변경 신호로만 다시 읽는다 — 읽는 일은 백그라운드 스레드가 하고 배치는 기다리지 않는다
+    // 규칙 변경 시, 다시 불러올 구조를 세팅
     val refresher = new RuleRefresher(loader)
     refresher.start()
 
     // 규칙 변경 토픽 — rules_changed 신호가 오면 다음 tick에 다시 읽게 한다.
     // 신호 말고는 다시 읽을 길이 없으므로 이 질의가 죽으면 작업 전체를 멈춘다(아래 awaitAnyTermination) — 다시 뜨면 시작할 때 규칙을 읽는다
-    val commandQuery = KafkaIO.commandSource(spark, config).writeStream
+    val rulesChangedQuery = KafkaIO.rulesChangedSource(spark, config).writeStream
       .foreachBatch { (commands: DataFrame, batchId: Long) =>
         val signals = commands.collect().count(row => RuleCommands.isRulesChanged(row.getString(0)))
         if (signals > 0) {
@@ -122,6 +132,7 @@ object DetectJob {
       .trigger(Trigger.ProcessingTime("1 second"))
       .start()
 
+    // Kafka가 읽어오는 것, 쓰는 것, dlq에 쓰는 것 설정
     val source = KafkaIO.source(spark, config)
     val write = kafkaWriter(config.kafkaBootstrap, config.alertTopic)
     val writeDlq: DlqWrite = kafkaWriter(config.kafkaBootstrap, config.dlqTopic)
@@ -165,7 +176,7 @@ object DetectJob {
     try spark.streams.awaitAnyTermination()
     finally {
       refresher.stop()
-      commandQuery.stop()
+      rulesChangedQuery.stop()
       broadcaster.release()
     }
   }

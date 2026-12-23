@@ -12,11 +12,11 @@ class DetectConfigSpec extends AnyFunSuite with Matchers {
     c.db.connectTimeoutSeconds shouldBe 5
     c.ruleWaitMillis shouldBe 60000L
     c.startingOffsets shouldBe "earliest"
-    c.commandTopic shouldBe "rules.changed"        // 02-2 토픽 표의 이름(ADR-179)
+    c.rulesChangedTopic shouldBe "rules.changed"        // 02-2 토픽 표의 이름(ADR-179)
   }
 
   test("규칙 변경 토픽 이름은 환경 변수로 바꾼다") {
-    DetectConfig.fromEnv(base + ("DETECT_COMMAND_TOPIC" -> "detect.commands")).commandTopic shouldBe "detect.commands"
+    DetectConfig.fromEnv(base + ("DETECT_COMMAND_TOPIC" -> "detect.commands")).rulesChangedTopic shouldBe "detect.commands"
   }
 
   test("DB 타임아웃 0은 키 이름과 함께 거부된다") {

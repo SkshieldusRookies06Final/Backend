@@ -4,20 +4,17 @@ import detect.config.DetectConfig
 import org.apache.spark.sql.{DataFrame, SparkSession}
 
 
-/**
- * Kafka와 주고받는 입출력을 한 곳에 모아 둔 곳.
+/** Kafka와 주고받는 입출력을 한 곳에 모아 둔 곳
  *
- * - 읽기(`source`): 정규화된 로그 토픽(`logs.normalized`)을 실시간 스트림으로 열어, 메시지 값(로그 JSON 원문)을
- *   `json` 이라는 한 칸짜리 표로 바꿔 준다. 뒤쪽(`DetectJob`)은 이 `json` 칸만 알면 된다.
- * - 쓰기(`write`): `key` · `value` 표를 토픽 하나로 내보낸다 — 탐지 결과는 알림 토픽(`alerts.new`), 평가 오류는 정규화 후 DLQ.
+ * 읽기(`source`)
+ * [logs.normalized]을 실시간 스트림으로 열어, 메시지 값(로그 JSON 원문)을 `json` 이라는 한 칸짜리 표로 바꿔 준다.
  *
- * 두 함수 모두 토픽에 쓸 뿐, 규칙이나 판정은 모른다(그 일은 `DetectJob` · `MinimalMatcher`가 맡는다).
- * 그래서 Kafka 접속 옵션이 바뀌어도 고칠 곳은 이 파일 하나뿐이다.
+ * 쓰기(`write`)
+ * [`key` · `value`] 표를 토픽 하나로 내보낸다
  */
 object KafkaIO {
 
-  /**
-   * 설정된 Kafka 토픽(`config.sourceTopic`)에서 실시간 로그 스트림을 열어 `json` 칸만 꺼낸다.
+  /** 설정된 kafka 토픽(config.sourceTopic)에서 실시간 로그 스트림을 열어 json 칸만 꺼낸다.
    *
    * 옵션 두 가지(`maxOffsetsPerTrigger` · `failOnDataLoss`)는 "한 번에 너무 많이 읽지 않기"와
    * "읽을 수 없는 구간을 만났을 때 어떻게 할지"를 정하는 값으로, 둘 다 `DetectConfig`에서 온다.
@@ -25,13 +22,13 @@ object KafkaIO {
   def source(spark: SparkSession, config: DetectConfig): DataFrame =
     spark.readStream
       .format("kafka")
-      .option("kafka.bootstrap.servers", config.kafkaBootstrap)   // 접속할 Kafka 브로커 주소
-      .option("subscribe", config.sourceTopic)                    // 읽어 올 원본 로그 토픽
-      .option("startingOffsets", config.startingOffsets)          // 체크포인트가 없을 때(첫 실행) 어디서부터 읽을지
-      .option("maxOffsetsPerTrigger", config.maxOffsetsPerTrigger.toString)  // 배치 1회당 최대 읽기 건수 — 밀린 로그가 몰려 메모리가 터지는 것을 막는다
-      .option("failOnDataLoss", config.failOnDataLoss.toString)   // 오프셋 구간이 이미 지워졌을 때 중단(true)할지 건너뛰고 계속(false)할지
+      .option("kafka.bootstrap.servers", config.kafkaBootstrap)                 // 접속할 Kafka 브로커 주소
+      .option("subscribe", config.sourceTopic)                                  // 읽어 올 원본 로그 토픽
+      .option("startingOffsets", config.startingOffsets)                        // 체크포인트가 없을 때(첫 실행) 어디서부터 읽을지
+      .option("maxOffsetsPerTrigger", config.maxOffsetsPerTrigger.toString)     // 배치 1회당 최대 읽기 건수 — 밀린 로그가 몰려 메모리가 터지는 것을 막는다
+      .option("failOnDataLoss", config.failOnDataLoss.toString)                 // 오프셋 구간이 이미 지워졌을 때 중단(true)할지 건너뛰고 계속(false)할지
       .load()
-      .selectExpr("CAST(value AS STRING) AS json")                // Kafka 메시지 값(바이트)을 문자열 JSON으로 — 뒤쪽 대조기는 이 칸만 본다
+      .selectExpr("CAST(value AS STRING) AS json")                              // Kafka 메시지 값(바이트)을 문자열 JSON으로 — 뒤쪽 대조기는 이 칸만 본다
 
   /**
    * 규칙 변경 토픽(`config.commandTopic`)을 `value` 문자열 한 칸으로 연다 — 규칙 변경 신호를 받는 쪽(`DetectJob.main`)이 쓴다.
@@ -39,11 +36,11 @@ object KafkaIO {
    * 체크포인트가 없는 첫 실행은 `latest`부터 읽는다. 시작할 때 규칙을 이미 읽으므로 지난 신호는 필요 없다.
    * 체크포인트가 있으면 꺼져 있던 동안 온 신호부터 이어 읽는다(다시 읽기 한 번이 더 생길 뿐 결과는 같다).
    */
-  def commandSource(spark: SparkSession, config: DetectConfig): DataFrame =
+  def rulesChangedSource(spark: SparkSession, config: DetectConfig): DataFrame =
     spark.readStream
       .format("kafka")
       .option("kafka.bootstrap.servers", config.kafkaBootstrap)
-      .option("subscribe", config.commandTopic)
+      .option("subscribe", config.rulesChangedTopic)
       .option("startingOffsets", "latest")
       .option("failOnDataLoss", "false")   // 지워진 구간의 신호 때문에 탐지를 멈추지 않는다 — 신호는 "다시 읽어라"뿐이라 다음 신호 한 번이면 같은 결과가 된다
       .load()

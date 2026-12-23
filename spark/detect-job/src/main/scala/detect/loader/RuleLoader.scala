@@ -101,8 +101,8 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
 object RuleLoader {
   val UnreachableAlarm: String = "detect_rules_db_unreachable"
 
-  /**
-   * 경보 문구에 실을 원인 요약 — 예외 종류를 늘 적고, SQL 예외면 `SQLState`까지 붙인다.
+  /** 경보 문구에 실을 원인 요약
+   * 예외 종류를 늘 적고, SQL 예외면 `SQLState`까지 붙인다.
    *
    * `refresh`는 예외 종류를 안 가리고 모두 "불통"으로 보기 때문에, 이 한 줄이 없으면
    * 접속이 안 되는 것(`08…` · 타임아웃)과 스키마 · 권한이 틀린 것(`42…` · `42501`)이 로그에서 구분되지 않는다.

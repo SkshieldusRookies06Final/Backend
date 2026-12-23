@@ -9,7 +9,7 @@ import scala.util.control.NonFatal
 
 /** 규칙을 읽는 순간을 정하는 것 ( Spark driver에서 돈다. )
  *
- * 현재 다시 읽는 순간 : rules.changed에서 신호가 온 순간 ( 규칙을 바꿀 때, rules.changed에 신호를 넣는다. )
+ * 현재 다시 읽는 순간 - rules.changed에서 신호가 온 순간
  * 신호는 규칙이 완전히 적용되기까지, offset을 수정하지 않으며 직전 규칙으로 계속 임무를 수행하며 tick마다 DB에 다시 규칙을 요청한다.
  *
  * 처음 시작할 때는 `RuleLoader.awaitRules`로 먼저 한 번 읽는다.
@@ -20,8 +20,7 @@ import scala.util.control.NonFatal
  * driver는 배치마다 `current`(마지막으로 읽은 규칙셋)를 확인하고 만약 다를 시, 브로드캐스트를 한다.
  * 브로드캐스트 교체는 `DetectJob.processBatch`에서만 한다.
  *
- * `tick()`은 한 번 살펴보는 함수라 테스트에서 직접 부른다.
- */
+ * `tick()`은 한 번 살펴보는 함수라 테스트에서 직접 부른다. */
 final class RuleRefresher(val loader: RuleLoader) {
 
   private val requested                               = new AtomicBoolean(loader.current.isEmpty)

@@ -23,11 +23,12 @@ final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
     props.setProperty("loginTimeout", settings.connectTimeoutSeconds.toString)
     props.setProperty("ApplicationName", "detect-engine")
 
+    // connection - DB의 설정을 가져와 연결한다. (connection은 읽는 역할만  한다.)
     var connection: Connection = null
     try {
       connection = DriverManager.getConnection(settings.url, props)
       connection.setReadOnly(true)
-      connection.setAutoCommit(false)
+      connection.setAutoCommit(false)                             //
 
       val statement = connection.prepareStatement(
         RuleRowSource.SelectSql,
@@ -51,6 +52,7 @@ final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
     }
   }
 
+  // 전체 룰규칙 읽기
   private def readAll(rs: ResultSet): Vector[RawRuleRow] = {
     val rows = Vector.newBuilder[RawRuleRow]
     while (rs.next()) {

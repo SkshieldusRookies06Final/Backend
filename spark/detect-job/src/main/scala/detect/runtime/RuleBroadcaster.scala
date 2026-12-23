@@ -19,7 +19,7 @@ import scala.util.control.NonFatal
 final class RuleBroadcaster(spark: SparkSession) {
 
   private var current: Option[(String, Broadcast[RuleSet])] = None
-  private var deployCount: Long                            = 0L
+  private var deployCount: Long                             = 0L
 
   def acquire(ruleSet: RuleSet): (Broadcast[RuleSet], Boolean) = current match {
     case Some((signature, broadcast)) if signature == ruleSet.signature =>
