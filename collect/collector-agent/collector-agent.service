@@ -1,0 +1,20 @@
+[Unit]
+Description=SOC collector agent
+
+# 네트워크가 연결된 뒤에 시작함
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# root 말고 전용 계정으로 실행함
+User=collector-agent
+
+# /var/lib/collector-agent 폴더를 만듦
+StateDirectory=collector-agent
+ExecStart=/opt/collector-agent/venv/bin/python \
+    -m collector_agent \
+    /etc/collector-agent/config.toml
+
+# 비정상으로 끝나면 5초 뒤 다시 띄움
+Restart=on-failure
+RestartSec=5
