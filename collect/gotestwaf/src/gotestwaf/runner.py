@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import subprocess
+from typing import Callable
 from urllib.parse import urlsplit
 
 MAX_REQUESTS_PER_SECOND = 2
@@ -19,10 +21,16 @@ DEFAULT_SEND_DELAY_MS = 550
 DEFAULT_RANDOM_DELAY_MS = 100
 DEFAULT_WORKERS = 1
 ALLOWED_PURPOSES = frozenset({"dev", "eval", "demo"})
+GOTESTWAF_DOCKER_IMAGE = "wallarm/gotestwaf:0.5.11"
+ALLOWED_EXECUTION_MODES = frozenset({"docker", "binary"})
 
 
 class PreconditionError(ValueError):
     """GoTestWAF 실행 사전검사 불충족 예외."""
+
+
+class ExecutionError(RuntimeError):
+    """GoTestWAF 프로세스 실행 실패 예외."""
 
 
 @dataclass
@@ -42,6 +50,18 @@ class RateLimitConfig:
     send_delay_ms: int = DEFAULT_SEND_DELAY_MS
     random_delay_ms: int = DEFAULT_RANDOM_DELAY_MS
     workers: int = DEFAULT_WORKERS
+
+
+@dataclass(frozen=True)
+class ExecutionResult:
+    """GoTestWAF 1회 실행 결과."""
+
+    command: list[str]
+    returncode: int
+    stdout: str
+    stderr: str
+    started_at: datetime
+    ended_at: datetime
 
 
 def _normalize_target_url(url: str) -> str:
@@ -128,6 +148,9 @@ def build_gotestwaf_args(
     rate: RateLimitConfig | None = None,
     *,
     skip_waf_block_check: bool = False,
+    report_format: str | None = None,
+    no_email_report: bool = False,
+    test_case: str | None = None,
 ) -> list[str]:
     """G18-T-002: 속도 상한을 검증한 뒤 GoTestWAF 0.5.11 CLI 인자 목록을 조립한다."""
     effective_rate = rate or RateLimitConfig()
@@ -145,6 +168,114 @@ def build_gotestwaf_args(
     ]
     if config.technique.strip():
         args.extend(["--testSet", config.technique.strip()])
+    if test_case and test_case.strip():
+        args.extend(["--testCase", test_case.strip()])
     if skip_waf_block_check:
         args.append("--skipWAFBlockCheck")
+    if report_format and report_format.strip():
+        args.extend(["--reportFormat", report_format.strip()])
+    if no_email_report:
+        args.append("--noEmailReport")
     return args
+
+
+def build_execution_command(
+    config: RunConfig,
+    rate: RateLimitConfig | None = None,
+    *,
+    execution_mode: str = "docker",
+    docker_image: str = GOTESTWAF_DOCKER_IMAGE,
+    binary_path: str = "gotestwaf",
+    skip_waf_block_check: bool = False,
+    report_format: str | None = "none",
+    no_email_report: bool = True,
+    test_case: str | None = None,
+) -> list[str]:
+    """G18-T-005: GoTestWAF 0.5.11을 Docker(기본) 또는 바이너리로 실행할 명령을 조립한다."""
+    mode = (execution_mode or "").strip().lower()
+    if mode not in ALLOWED_EXECUTION_MODES:
+        allowed = ", ".join(sorted(ALLOWED_EXECUTION_MODES))
+        raise PreconditionError(f"허용되지 않은 실행 모드입니다: {execution_mode!r} (허용: {allowed})")
+
+    args = build_gotestwaf_args(
+        config,
+        rate,
+        skip_waf_block_check=skip_waf_block_check,
+        report_format=report_format,
+        no_email_report=no_email_report,
+        test_case=test_case,
+    )
+    if mode == "docker":
+        image = (docker_image or "").strip()
+        if not image:
+            raise PreconditionError("Docker 이미지 이름이 비어 있습니다.")
+        return ["docker", "run", "--rm", image, *args]
+
+    binary = (binary_path or "").strip()
+    if not binary:
+        raise PreconditionError("GoTestWAF 바이너리 경로가 비어 있습니다.")
+    return [binary, *args]
+
+
+CommandRunner = Callable[[list[str]], tuple[int, str, str]]
+
+
+def _default_command_runner(command: list[str]) -> tuple[int, str, str]:
+    completed = subprocess.run(command, capture_output=True, text=True, check=False)
+    return completed.returncode, completed.stdout, completed.stderr
+
+
+def execute_gotestwaf(
+    config: RunConfig,
+    allowed_target: str,
+    blocklist_empty: bool,
+    *,
+    rate: RateLimitConfig | None = None,
+    last_finished_at: datetime | None = None,
+    now_fn: Callable[[], datetime] | None = None,
+    min_interval_seconds: int = MIN_RUN_INTERVAL_SECONDS,
+    execution_mode: str = "docker",
+    docker_image: str = GOTESTWAF_DOCKER_IMAGE,
+    binary_path: str = "gotestwaf",
+    skip_waf_block_check: bool = False,
+    report_format: str | None = "none",
+    no_email_report: bool = True,
+    test_case: str | None = None,
+    command_runner: CommandRunner | None = None,
+    raise_on_error: bool = True,
+) -> ExecutionResult:
+    """사전검사·속도·간격 검증을 통과한 뒤 GoTestWAF 1회 실행을 수행하고 시작·종료 시각을 기록한다."""
+    clock = now_fn or (lambda: datetime.now(timezone.utc))
+    validate_preconditions(config, allowed_target=allowed_target, blocklist_empty=blocklist_empty)
+    started_at = _to_utc(clock())
+    ensure_run_interval(last_finished_at, now=started_at, min_interval_seconds=min_interval_seconds)
+
+    command = build_execution_command(
+        config,
+        rate,
+        execution_mode=execution_mode,
+        docker_image=docker_image,
+        binary_path=binary_path,
+        skip_waf_block_check=skip_waf_block_check,
+        report_format=report_format,
+        no_email_report=no_email_report,
+        test_case=test_case,
+    )
+
+    runner_fn = command_runner or _default_command_runner
+    returncode, stdout, stderr = runner_fn(command)
+    ended_at = _to_utc(clock())
+    if ended_at < started_at:
+        ended_at = started_at
+
+    result = ExecutionResult(
+        command=command,
+        returncode=returncode,
+        stdout=stdout,
+        stderr=stderr,
+        started_at=started_at,
+        ended_at=ended_at,
+    )
+    if raise_on_error and returncode != 0:
+        raise ExecutionError(f"GoTestWAF 실행 실패(exit={returncode}): {stderr.strip() or stdout.strip()}")
+    return result

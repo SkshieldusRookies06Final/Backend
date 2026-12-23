@@ -31,10 +31,12 @@ def test_load_default_technique_map_covers_g17_rules_and_70_30_split() -> None:
 
 
 def test_required_mappings_enforce_at_least_three_repeats() -> None:
-    """필수 사례는 모두 최소 3회 반복으로 설정되어 있어야 한다."""
+    """G-17a 확정 기준에 따라 전체 18개 규칙이 모두 active·required·3회 반복이어야 한다."""
     rule_map = load_technique_map()
     required = rule_map.required_mappings()
-    assert len(required) >= 7
+    assert len(required) == 18
+    assert all(item.status == "active" for item in required)
+    assert all(item.required is True for item in required)
     assert all(item.repeat_count >= 3 for item in required)
 
 
