@@ -1,4 +1,5 @@
 package detect.matcher
+
 import detect.model.{DetectRule, RuleSet}
 import detect.rule.RuleHashing
 
@@ -18,7 +19,7 @@ import ConditionEvaluator.Verdict
  *   DLQ로 보낸다(T-004).
  */
 object MinimalMatcher {
-  // 결과를 담는 값
+
 
   final case class RuleMatch(ruleId: String, priority: String, groupName: String, groupValue: String, engine: String)
     extends Serializable
