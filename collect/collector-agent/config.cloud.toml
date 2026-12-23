@@ -1,0 +1,24 @@
+# 수집 에이전트 설정 - 클라우드(관제 대상 EC2)용
+# __NLB_HOST__는 설치 스크립트가 실제 주소로 바꿈
+env = "cloud"
+checkpoint_path = "/var/lib/collector-agent/checkpoint.json"
+
+[kafka]
+# 브로커마다 포트가 하나씩 있음(5140 + 브로커 번호)
+bootstrap_servers = """\
+    __NLB_HOST__:5140,\
+    __NLB_HOST__:5141,\
+    __NLB_HOST__:5142"""
+batch_max_bytes = 1048576    # collect_batch_max_bytes 값
+
+# 이 인증서를 통해 TLS로 접속함
+ca_path = "/etc/collector-agent/ca.pem"
+
+[aws]
+region = "ap-northeast-2"    # 서울
+
+# 로그 소스
+[[sources]]
+name = "cloudtrail"
+log_group = "soc-cloudtrail"
+topic = "logs.raw.trail"
