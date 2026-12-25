@@ -1,6 +1,5 @@
 import json
-import time
-import pytest 
+import time 
 import os
 import subprocess
 
@@ -227,17 +226,22 @@ def test_collect_non_ip_source_kept_as_string():
     })
 
     try:
+        # 보내기 전 DLQ의 끝 위치를 적어 둠
+        dlq_offsets = end_offsets(consumer, DLQ_TOPIC)
+
         consumer.assign(end_offsets(consumer, NORMALIZED_TOPIC))
         send_raw_log(producer, raw, 1)
         # read_normalized_events()는 한 건을 읽어도 목록으로 반환
         event, = read_normalized_events(consumer, run_id, 1)
 
+        # 정상 로그이므로 DLQ에는 한 건도 없어야 함
+        consumer.assign(dlq_offsets)
+        assert read_messages(consumer, run_id, 0) == []
+
         assert event["src_ip"] == source    # 서비스 이름이 그대로 남는지 확인
 
     finally:
         consumer.close()
-
-    pytest.xfail("정규화 전 DLQ 토픽이 없어 DLQ 0건 조건을 확인할 수 없음")
 
 # 정규화 결과를 문서 레포의 공통 검사(check-events.mjs)로 확인
 def check_event_schema(events):
@@ -269,11 +273,19 @@ def test_collect_cloudtrail_sample_normalizes():
     })
 
     try:
+        # 보내기 전 DLQ의 끝 위치를 적어 둠
+        dlq_offsets = end_offsets(consumer, DLQ_TOPIC)
+
         consumer.assign(end_offsets(consumer, NORMALIZED_TOPIC))
         for raw, _ in samples:  # sample에서 raw만 사용 예정
             send_raw_log(producer, raw, 1)
+
         # eventId가 이번 run_id인 결과를 100건 모음
         events = read_normalized_events(consumer, run_id, len(samples))
+
+        # 정상 로그이므로 DLQ에는 한 건도 없어야 함
+        consumer.assign(dlq_offsets)
+        assert read_messages(consumer, run_id, 0) == []
 
     finally:
         consumer.close()
@@ -288,8 +300,6 @@ def test_collect_cloudtrail_sample_normalizes():
         assert actual == expected    # 명세대로 나와야 할 값과 비교
 
     check_event_schema(events)
-
-    pytest.xfail("정규화 전 DLQ 토픽이 없어 DLQ 0건 조건을 확인할 수 없음")
 
 # 보안 그룹에 인바운드를 더한 기록의 원본을 만듦. 요청 값만 바꿔 넣음
 def make_sg_ingress_log(run_id, request_parameters):
@@ -334,11 +344,20 @@ def test_collect_sg_ingress_port_is_extracted():
     })
 
     try:
+        # 보내기 전 DLQ의 끝 위치를 적어 둠
+        dlq_offsets = end_offsets(consumer, DLQ_TOPIC)
+
         # 보내기 전에 정규화 토픽의 읽기 시작 위치를 지정
         consumer.assign(end_offsets(consumer, NORMALIZED_TOPIC))
         for raw, _ in samples:    # 보낼 때는 원본만 사용
             send_raw_log(producer, raw, 1)
+
         events = read_normalized_events(consumer, run_id, len(samples))
+
+        # 정상 로그이므로 DLQ에는 한 건도 없어야 함
+        consumer.assign(dlq_offsets)
+        assert read_messages(consumer, run_id, 0) == []
+        
     finally:
         consumer.close()    # 테스트가 실패해도 연결을 닫음
 
