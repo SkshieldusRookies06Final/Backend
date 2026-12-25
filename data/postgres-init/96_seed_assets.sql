@@ -46,7 +46,7 @@ END
 $$;
 
 -- 검사에 통과하면 실제 assets 테이블로 데이터를 옮김
-INSERT INTO assets (host_value, asset_name, asset_criticality)
+INSERT INTO enrich.assets (host_value, asset_name, asset_criticality)
 (
     SELECT host_value, asset_name, asset_criticality
     FROM seed_assets

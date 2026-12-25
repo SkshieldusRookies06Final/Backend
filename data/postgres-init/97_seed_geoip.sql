@@ -9,7 +9,7 @@
 \set geoip_empty false
 
 -- GeoIP 테이블이 비어 있는지 확인하고, 그 결과를 gset으로 geoip_empty 변수에 저장
-SELECT NOT EXISTS (SELECT 1 FROM geoip) AS geoip_empty \gset 
+SELECT NOT EXISTS (SELECT 1 FROM enrich.geoip) AS geoip_empty \gset 
 
 \if :geoip_empty
 BEGIN;  -- 트랜잭션 시작
@@ -45,7 +45,7 @@ FROM '/docker-entrypoint-initdb.d/geoip/GeoLite2-Country-Locations-utf.csv'
 WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');
 
 -- 국가 번호로 두 테이블을 JOIN하여 실제 geoip 테이블에 넣을 데이터를 준비
-INSERT INTO geoip (network, country_code)
+INSERT INTO enrich.geoip (network, country_code)
 (
     SELECT b.network, coalesce(c.country_iso_code, r.country_iso_code)
     FROM seed_blocks b  -- seed_block에는 국가가 번호로만 존재
