@@ -25,6 +25,11 @@ dependencies {
 
     testImplementation 'org.apache.groovy:groovy-jsr223:6.0.0'
     testImplementation 'org.apache.groovy:groovy-json:6.0.0'
+
+    testImplementation 'org.apache.nifi:nifi-groovyx-processors:2.13.0'
+    testImplementation 'org.apache.nifi:nifi-dbcp-service-api:2.13.0'
+    testImplementation 'org.apache.nifi:nifi-distributed-cache-client-service-api:2.13.0'
+    testRuntimeOnly 'org.apache.groovy:groovy-sql:6.0.0'
 }
 
 test {
