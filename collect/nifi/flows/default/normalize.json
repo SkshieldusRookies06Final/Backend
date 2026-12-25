@@ -166,10 +166,10 @@
       "backPressureObjectThreshold" : 10000,
       "bends" : [ {
         "x" : 992.0,
-        "y" : 712.0
+        "y" : 912.327880859375
       }, {
         "x" : 992.0,
-        "y" : 760.0
+        "y" : 960.327880859375
       } ],
       "componentType" : "CONNECTION",
       "destination" : {
@@ -202,10 +202,10 @@
       "backPressureObjectThreshold" : 10000,
       "bends" : [ {
         "x" : 1694.655517578125,
-        "y" : 703.0147552490234
+        "y" : 903.3426361083984
       }, {
         "x" : 1694.655517578125,
-        "y" : 753.0147552490234
+        "y" : 953.3426361083984
       } ],
       "componentType" : "CONNECTION",
       "destination" : {
@@ -305,6 +305,36 @@
       "bends" : [ ],
       "componentType" : "CONNECTION",
       "destination" : {
+        "comments" : "정규화 토픽에 발행하기 직전의 UTC 시각을 ingested_at에 기록한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "3e361391-6495-3eaf-9d3a-69a998a1994b",
+        "name" : "Set ingested_at",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "688d3905-6066-3c13-a7a9-8a92e2189c23",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "events with asset and country",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "e1e72a7b-c1ce-3d14-9684-e0dcc0524efc",
+        "name" : "Enrich",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 17
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
         "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
@@ -365,10 +395,10 @@
       "bends" : [ ],
       "componentType" : "CONNECTION",
       "destination" : {
-        "comments" : "정규화 토픽에 발행하기 직전의 UTC 시각을 ingested_at에 기록한다.",
+        "comments" : "",
         "groupId" : "flow-contents-group",
-        "id" : "3e361391-6495-3eaf-9d3a-69a998a1994b",
-        "name" : "Set ingested_at",
+        "id" : "e1e72a7b-c1ce-3d14-9684-e0dcc0524efc",
+        "name" : "Enrich",
         "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
@@ -421,6 +451,471 @@
       "zIndex" : 12
     } ],
     "controllerServices" : [ {
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-dbcp-service-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "",
+      "componentType" : "CONTROLLER_SERVICE",
+      "controllerServiceApis" : [ {
+        "bundle" : {
+          "artifact" : "nifi-standard-services-api-nar",
+          "group" : "org.apache.nifi",
+          "version" : "2.13.0"
+        },
+        "type" : "org.apache.nifi.dbcp.DBCPService"
+      } ],
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "80468339-c8d0-304a-8d50-ab8b896b11c5",
+      "name" : "PostgreSQL",
+      "properties" : {
+        "Maximum Idle Connections" : "8",
+        "Database Driver Locations" : "/opt/nifi/nifi-current/drivers/postgresql-42.7.15.jar",
+        "Max Wait Time" : "500 millis",
+        "Database Driver Class Name" : "org.postgresql.Driver",
+        "Minimum Idle Connections" : "0",
+        "Max Total Connections" : "8",
+        "Database Connection URL" : "#{POSTGRES_JDBC_URL}",
+        "Password Source" : "PASSWORD",
+        "Time Between Eviction Runs" : "-1",
+        "Database User" : "nifi_enrich",
+        "Soft Minimum Evictable Idle Time" : "-1",
+        "Maximum Connection Lifetime" : "-1",
+        "Minimum Evictable Idle Time" : "30 mins",
+        "Password" : "#{NIFI_DB_PASSWORD}"
+      },
+      "propertyDescriptors" : {
+        "Maximum Idle Connections" : {
+          "displayName" : "Maximum Idle Connections",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Maximum Idle Connections",
+          "sensitive" : false
+        },
+        "Database Driver Locations" : {
+          "displayName" : "Database Driver Locations",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Database Driver Locations",
+          "resourceDefinition" : {
+            "cardinality" : "MULTIPLE",
+            "resourceTypes" : [ "DIRECTORY", "FILE", "URL" ]
+          },
+          "sensitive" : false
+        },
+        "Max Wait Time" : {
+          "displayName" : "Max Wait Time",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max Wait Time",
+          "sensitive" : false
+        },
+        "Database Driver Class Name" : {
+          "displayName" : "Database Driver Class Name",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Database Driver Class Name",
+          "sensitive" : false
+        },
+        "Minimum Idle Connections" : {
+          "displayName" : "Minimum Idle Connections",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Minimum Idle Connections",
+          "sensitive" : false
+        },
+        "Kerberos User Service" : {
+          "displayName" : "Kerberos User Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Kerberos User Service",
+          "sensitive" : false
+        },
+        "Max Total Connections" : {
+          "displayName" : "Max Total Connections",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max Total Connections",
+          "sensitive" : false
+        },
+        "Validation Query" : {
+          "displayName" : "Validation Query",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Validation Query",
+          "sensitive" : false
+        },
+        "Database Password Provider" : {
+          "displayName" : "Database Password Provider",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Database Password Provider",
+          "sensitive" : false
+        },
+        "Database Connection URL" : {
+          "displayName" : "Database Connection URL",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Database Connection URL",
+          "sensitive" : false
+        },
+        "Password Source" : {
+          "displayName" : "Password Source",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Password Source",
+          "sensitive" : false
+        },
+        "Time Between Eviction Runs" : {
+          "displayName" : "Time Between Eviction Runs",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Time Between Eviction Runs",
+          "sensitive" : false
+        },
+        "Database User" : {
+          "displayName" : "Database User",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Database User",
+          "sensitive" : false
+        },
+        "Soft Minimum Evictable Idle Time" : {
+          "displayName" : "Soft Minimum Evictable Idle Time",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Soft Minimum Evictable Idle Time",
+          "sensitive" : false
+        },
+        "Maximum Connection Lifetime" : {
+          "displayName" : "Maximum Connection Lifetime",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Maximum Connection Lifetime",
+          "sensitive" : false
+        },
+        "Minimum Evictable Idle Time" : {
+          "displayName" : "Minimum Evictable Idle Time",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Minimum Evictable Idle Time",
+          "sensitive" : false
+        },
+        "Password" : {
+          "displayName" : "Password",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Password",
+          "sensitive" : true
+        }
+      },
+      "scheduledState" : "DISABLED",
+      "type" : "org.apache.nifi.dbcp.DBCPConnectionPool"
+    }, {
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-redis-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "",
+      "componentType" : "CONTROLLER_SERVICE",
+      "controllerServiceApis" : [ {
+        "bundle" : {
+          "artifact" : "nifi-standard-services-api-nar",
+          "group" : "org.apache.nifi",
+          "version" : "2.13.0"
+        },
+        "type" : "org.apache.nifi.distributed.cache.client.DistributedMapCacheClient"
+      }, {
+        "bundle" : {
+          "artifact" : "nifi-standard-services-api-nar",
+          "group" : "org.apache.nifi",
+          "version" : "2.13.0"
+        },
+        "type" : "org.apache.nifi.distributed.cache.client.AtomicDistributedMapCacheClient"
+      } ],
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "c5334d9c-247c-384f-aa8a-48a8bb836e3c",
+      "name" : "GeoIP cache",
+      "properties" : {
+        "Redis Connection Pool" : "ce7b14ef-0af7-30e3-8a86-6d7ba306d063",
+        "TTL" : "24 hours"
+      },
+      "propertyDescriptors" : {
+        "Redis Connection Pool" : {
+          "displayName" : "Redis Connection Pool",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Redis Connection Pool",
+          "sensitive" : false
+        },
+        "TTL" : {
+          "displayName" : "TTL",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "TTL",
+          "sensitive" : false
+        }
+      },
+      "scheduledState" : "DISABLED",
+      "type" : "org.apache.nifi.redis.service.RedisDistributedMapCacheClientService"
+    }, {
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-redis-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "",
+      "componentType" : "CONTROLLER_SERVICE",
+      "controllerServiceApis" : [ {
+        "bundle" : {
+          "artifact" : "nifi-standard-services-api-nar",
+          "group" : "org.apache.nifi",
+          "version" : "2.13.0"
+        },
+        "type" : "org.apache.nifi.distributed.cache.client.DistributedMapCacheClient"
+      }, {
+        "bundle" : {
+          "artifact" : "nifi-standard-services-api-nar",
+          "group" : "org.apache.nifi",
+          "version" : "2.13.0"
+        },
+        "type" : "org.apache.nifi.distributed.cache.client.AtomicDistributedMapCacheClient"
+      } ],
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "c7e8e7c1-b6f5-328a-af1f-374bd557fb1c",
+      "name" : "Asset cache",
+      "properties" : {
+        "Redis Connection Pool" : "ce7b14ef-0af7-30e3-8a86-6d7ba306d063",
+        "TTL" : "1 hour"
+      },
+      "propertyDescriptors" : {
+        "Redis Connection Pool" : {
+          "displayName" : "Redis Connection Pool",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Redis Connection Pool",
+          "sensitive" : false
+        },
+        "TTL" : {
+          "displayName" : "TTL",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "TTL",
+          "sensitive" : false
+        }
+      },
+      "scheduledState" : "DISABLED",
+      "type" : "org.apache.nifi.redis.service.RedisDistributedMapCacheClientService"
+    }, {
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-redis-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "",
+      "componentType" : "CONTROLLER_SERVICE",
+      "controllerServiceApis" : [ {
+        "bundle" : {
+          "artifact" : "nifi-redis-service-api-nar",
+          "group" : "org.apache.nifi",
+          "version" : "2.13.0"
+        },
+        "type" : "org.apache.nifi.redis.RedisConnectionPool"
+      } ],
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "ce7b14ef-0af7-30e3-8a86-6d7ba306d063",
+      "name" : "Redis",
+      "properties" : {
+        "Pool - Min Evictable Idle Time" : "60 seconds",
+        "Pool - Test On Borrow" : "false",
+        "Pool - Test On Return" : "false",
+        "Redis Mode" : "Standalone",
+        "Pool - Max Idle" : "8",
+        "Pool - Block When Exhausted" : "true",
+        "Cluster Max Redirects" : "5",
+        "Pool - Num Tests Per Eviction Run" : "-1",
+        "Connection String" : "#{REDIS_CONNECTION_STRING}",
+        "Pool - Max Total" : "8",
+        "Pool - Test On Create" : "false",
+        "Pool - Min Idle" : "0",
+        "Pool - Test While Idle" : "true",
+        "Pool - Time Between Eviction Runs" : "30 seconds",
+        "Communication Timeout" : "2 secs",
+        "Pool - Max Wait Time" : "10 seconds",
+        "Database Index" : "0"
+      },
+      "propertyDescriptors" : {
+        "Pool - Min Evictable Idle Time" : {
+          "displayName" : "Pool - Min Evictable Idle Time",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Min Evictable Idle Time",
+          "sensitive" : false
+        },
+        "Pool - Test On Borrow" : {
+          "displayName" : "Pool - Test On Borrow",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Test On Borrow",
+          "sensitive" : false
+        },
+        "Pool - Test On Return" : {
+          "displayName" : "Pool - Test On Return",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Test On Return",
+          "sensitive" : false
+        },
+        "Redis Mode" : {
+          "displayName" : "Redis Mode",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Redis Mode",
+          "sensitive" : false
+        },
+        "Pool - Max Idle" : {
+          "displayName" : "Pool - Max Idle",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Max Idle",
+          "sensitive" : false
+        },
+        "Pool - Block When Exhausted" : {
+          "displayName" : "Pool - Block When Exhausted",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Block When Exhausted",
+          "sensitive" : false
+        },
+        "Cluster Max Redirects" : {
+          "displayName" : "Cluster Max Redirects",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Cluster Max Redirects",
+          "sensitive" : false
+        },
+        "Pool - Num Tests Per Eviction Run" : {
+          "displayName" : "Pool - Num Tests Per Eviction Run",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Num Tests Per Eviction Run",
+          "sensitive" : false
+        },
+        "Connection String" : {
+          "displayName" : "Connection String",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Connection String",
+          "sensitive" : false
+        },
+        "Pool - Max Total" : {
+          "displayName" : "Pool - Max Total",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Max Total",
+          "sensitive" : false
+        },
+        "Pool - Test On Create" : {
+          "displayName" : "Pool - Test On Create",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Test On Create",
+          "sensitive" : false
+        },
+        "SSL Context Service" : {
+          "displayName" : "SSL Context Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "SSL Context Service",
+          "sensitive" : false
+        },
+        "Sentinel Username" : {
+          "displayName" : "Sentinel Username",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Sentinel Username",
+          "sensitive" : false
+        },
+        "Pool - Min Idle" : {
+          "displayName" : "Pool - Min Idle",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Min Idle",
+          "sensitive" : false
+        },
+        "Username" : {
+          "displayName" : "Username",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Username",
+          "sensitive" : false
+        },
+        "Sentinel Password" : {
+          "displayName" : "Sentinel Password",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Sentinel Password",
+          "sensitive" : true
+        },
+        "Pool - Test While Idle" : {
+          "displayName" : "Pool - Test While Idle",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Test While Idle",
+          "sensitive" : false
+        },
+        "Pool - Time Between Eviction Runs" : {
+          "displayName" : "Pool - Time Between Eviction Runs",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Time Between Eviction Runs",
+          "sensitive" : false
+        },
+        "Communication Timeout" : {
+          "displayName" : "Communication Timeout",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Communication Timeout",
+          "sensitive" : false
+        },
+        "Pool - Max Wait Time" : {
+          "displayName" : "Pool - Max Wait Time",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pool - Max Wait Time",
+          "sensitive" : false
+        },
+        "Database Index" : {
+          "displayName" : "Database Index",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Database Index",
+          "sensitive" : false
+        },
+        "Sentinel Master" : {
+          "displayName" : "Sentinel Master",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Sentinel Master",
+          "sensitive" : false
+        },
+        "Password" : {
+          "displayName" : "Password",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Password",
+          "sensitive" : true
+        }
+      },
+      "scheduledState" : "DISABLED",
+      "type" : "org.apache.nifi.redis.service.RedisConnectionPoolService"
+    }, {
       "bulletinLevel" : "WARN",
       "bundle" : {
         "artifact" : "nifi-kafka-3-service-nar",
@@ -609,7 +1104,7 @@
       "penaltyDuration" : "30 sec",
       "position" : {
         "x" : 520.0,
-        "y" : 472.0
+        "y" : 672.0
       },
       "properties" : {
         "Script Engine" : "Groovy",
@@ -974,7 +1469,7 @@
       "penaltyDuration" : "30 sec",
       "position" : {
         "x" : 520.0,
-        "y" : 672.0
+        "y" : 872.0
       },
       "properties" : {
         "compression.type" : "none",
@@ -1373,7 +1868,7 @@
       "penaltyDuration" : "30 sec",
       "position" : {
         "x" : 1216.0,
-        "y" : 664.0
+        "y" : 864.0
       },
       "properties" : {
         "compression.type" : "none",
@@ -1621,6 +2116,99 @@
       "style" : { },
       "type" : "org.apache.nifi.processors.script.ExecuteScript",
       "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ "failure" ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-groovyx-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "e1e72a7b-c1ce-3d14-9684-e0dcc0524efc",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "Enrich",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 520.0,
+        "y" : 472.0
+      },
+      "properties" : {
+        "CTL.db" : "80468339-c8d0-304a-8d50-ab8b896b11c5",
+        "Script Body" : "import groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport groovy.sql.Sql\nimport java.nio.charset.StandardCharsets\nimport org.apache.nifi.distributed.cache.client.Deserializer\nimport org.apache.nifi.distributed.cache.client.Serializer\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// Jolt가 필드를 옮겨 놓은 이벤트를 읽음\ndef event = session.read(flowFile).withCloseable { input ->\n    new JsonSlurper().parse(input, StandardCharsets.UTF_8.name())\n}\n\n// Redis에는 글자를 UTF-8 바이트로 바꿔 넣고, 읽을 때 되돌림\ndef toBytes = { text, output ->\n    output.write(text.getBytes(StandardCharsets.UTF_8))\n} as Serializer<String>\n\ndef toText = { bytes ->\n    // 캐시에 키가 없으면 null\n    bytes ? new String(bytes, StandardCharsets.UTF_8) : null\n} as Deserializer<String>\n\n// 캐시에서 먼저 찾고, 없으면 PostgreSQL에서 찾아 캐시에 넣음\ndef lookup = { cache, key, sql, value ->\n    def cached = cache.get(key, toBytes, toText)\n    if (cached != null) return new JsonSlurper().parseText(cached).row\n\n    def row = CTL.db.getConnection().withCloseable { connection ->\n        new Sql(connection).firstRow(sql, [value])\n    }\n\n    // 찾지 못한 결과도 {\"row\":null}로 넣어 다시 묻지 않게 함\n    cache.put(key, JsonOutput.toJson([row: row]), toBytes, toBytes)\n    row\n}\n\n// host와 정확히 같은 자산의 이름과 중요도를 붙임\ndef asset = lookup(CTL.assetCache, 'enrich:asset:' + event.host, '''\n    SELECT asset_name, asset_criticality\n    FROM enrich.assets\n    WHERE host_value = ?\n''', event.host)\nevent.asset_name = asset?.asset_name\nevent.asset_criticality = asset?.asset_criticality\n\n// GeoIP 테이블에는 IPv4 대역만 있어 IPv4일 때만 국가를 찾음\ndef octet = /(25[0-5]|2[0-4]\\d|1?\\d?\\d)/    // 0~255\ndef ipv4 = /$octet(\\.$octet){3}/\ndef srcIp = event.src_ip\ndef country = null\nif (srcIp instanceof String && srcIp ==~ ipv4) {\n    country = lookup(CTL.geoCache, 'enrich:geo:' + srcIp, '''\n        SELECT country_code\n        FROM enrich.geoip\n        WHERE network >>= ?::inet\n    ''', srcIp)\n}\nevent.src_country = country?.country_code\n\nbyte[] content = JsonOutput.toJson(event)\n        .getBytes(StandardCharsets.UTF_8)\nflowFile = session.write(flowFile, { output ->\n    output.write(content)\n} as OutputStreamCallback)\nsession.transfer(flowFile, REL_SUCCESS)",
+        "Failure Strategy" : "rollback",
+        "CTL.assetCache" : "c7e8e7c1-b6f5-328a-af1f-374bd557fb1c",
+        "CTL.geoCache" : "c5334d9c-247c-384f-aa8a-48a8bb836e3c"
+      },
+      "propertyDescriptors" : {
+        "Script File" : {
+          "displayName" : "Script File",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script File",
+          "resourceDefinition" : {
+            "cardinality" : "SINGLE",
+            "resourceTypes" : [ "FILE" ]
+          },
+          "sensitive" : false
+        },
+        "Additional Classpath" : {
+          "displayName" : "Additional Classpath",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Additional Classpath",
+          "sensitive" : false
+        },
+        "CTL.db" : {
+          "displayName" : "CTL.db",
+          "dynamic" : true,
+          "identifiesControllerService" : true,
+          "name" : "CTL.db",
+          "sensitive" : false
+        },
+        "Script Body" : {
+          "displayName" : "Script Body",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Body",
+          "sensitive" : false
+        },
+        "Failure Strategy" : {
+          "displayName" : "Failure Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Failure Strategy",
+          "sensitive" : false
+        },
+        "CTL.assetCache" : {
+          "displayName" : "CTL.assetCache",
+          "dynamic" : true,
+          "identifiesControllerService" : true,
+          "name" : "CTL.assetCache",
+          "sensitive" : false
+        },
+        "CTL.geoCache" : {
+          "displayName" : "CTL.geoCache",
+          "dynamic" : true,
+          "identifiesControllerService" : true,
+          "name" : "CTL.geoCache",
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.groovyx.ExecuteGroovyScript",
+      "yieldDuration" : "1 sec"
     } ],
     "remoteProcessGroups" : [ ],
     "scheduledState" : "ENABLED",
@@ -1650,6 +2238,23 @@
         "provided" : false,
         "sensitive" : false,
         "value" : "PLAINTEXT"
+      }, {
+        "description" : "",
+        "name" : "NIFI_DB_PASSWORD",
+        "provided" : false,
+        "sensitive" : true
+      }, {
+        "description" : "",
+        "name" : "POSTGRES_JDBC_URL",
+        "provided" : false,
+        "sensitive" : false,
+        "value" : "jdbc:postgresql://postgres:5432/zerolog?connectTimeout=2&socketTimeout=2"
+      }, {
+        "description" : "",
+        "name" : "REDIS_CONNECTION_STRING",
+        "provided" : false,
+        "sensitive" : false,
+        "value" : "redis:6379"
       } ]
     }
   },
@@ -1657,6 +2262,6 @@
   "snapshotMetadata" : {
     "author" : "admin",
     "flowIdentifier" : "normalize",
-    "timestamp" : 1798180165966
+    "timestamp" : 1798189250788
   }
 }
