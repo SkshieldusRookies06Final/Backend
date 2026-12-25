@@ -11,6 +11,7 @@ from confluent_kafka import Consumer, Producer, TopicPartition
 
 KAFKA = "localhost:9092"
 RAW_TOPIC = "logs.raw.trail"
+DLQ_TOPIC = "logs.dlq.pre-normalize"
 NORMALIZED_TOPIC = "logs.normalized"
 
 WAIT_LIMIT_SECONDS = 60    # 정규화 결과를 기다리는 최대 시간
@@ -106,23 +107,24 @@ def send_raw_log(producer, raw, count):
     assert pending == 0, f"전송 결과를 받지 못한 메시지 {pending}건"
     assert delivery_errors == [None] * count, f"Kafka 전송 결과: {delivery_errors}"
 
-# 시험 로그를 보내기 전에 정규화 토픽의 각 파티션별 다음 오프셋을 구함
-def normalized_end_offsets(consumer):
-    topics = consumer.list_topics(topic=NORMALIZED_TOPIC, timeout=5).topics
-    topic = topics.get(NORMALIZED_TOPIC)
-    # assert 조건 메시지
-    assert (topic is not None and topic.error is None and topic.partitions), (
-        f"{NORMALIZED_TOPIC} 토픽의 파티션을 조회할 수 없음"
-    )
+# 시험 로그를 보내기 전에 토픽의 각 파티션별 다음 오프셋을 구함
+def end_offsets(consumer, topic_name):
+    topics = consumer.list_topics(topic=topic_name, timeout=5).topics
+    topic = topics.get(topic_name)
+
+    # 토픽이 없거나 파티션이 없으면 시험을 멈춤
+    assert topic is not None, f"{topic_name} 토픽이 없음"
+    assert topic.error is None, f"조회 오류: {topic.error}"
+    assert topic.partitions, f"{topic_name} 파티션이 없음"
 
     offsets = []
     for partition in sorted(topic.partitions):
         # n번 파티션을 조회 대상으로 지정
-        target = TopicPartition(NORMALIZED_TOPIC, partition)
+        target = TopicPartition(topic_name, partition)
         # get_watermark_offsets는 읽을 수 있는 (시작 위치, 끝 위치)를 제공, 시작 위치는 필요 없음
         _, next_offset = consumer.get_watermark_offsets(target, timeout=5)
         # n번 파티션의 m번째 offset부터 읽을지 지정
-        offsets.append(TopicPartition(NORMALIZED_TOPIC, partition, next_offset))
+        offsets.append(TopicPartition(topic_name, partition, next_offset))
 
     return offsets
 
@@ -155,6 +157,33 @@ def read_normalized_events(consumer, run_id, count):
     assert len(events) == count, f"정규화 결과 {count}건 기대, {len(events)}건 수신"
     return events
 
+# 이번 테스트가 보낸 로그의 결과를 토픽과 상관없이 모음
+def read_messages(consumer, run_id, count):
+    messages = []
+    empty_polls = 0    # 연속으로 읽은 것이 없는 횟수
+    deadline = time.monotonic() + WAIT_LIMIT_SECONDS
+
+    while time.monotonic() < deadline:
+        # 다 모은 뒤에도 약 5초 더 읽어 남는 것이 없는지 확인
+        if len(messages) >= count and empty_polls >= 5:
+            break
+
+        # 최대 1초 기다려서 메시지를 가져옴
+        message = consumer.poll(1.0)
+        if message is None:
+            empty_polls += 1
+            continue
+
+        error = message.error()
+        assert error is None, f"Kafka 읽기 오류: {error}"
+        empty_polls = 0    # 읽은 것이 있으면 0부터 다시 셈
+
+        # 깨진 원본은 JSON으로 읽을 수 없어 글자로 찾음
+        if run_id.encode("utf-8") in message.value():
+            messages.append(message)
+
+    return messages
+
 # 같은 원본을 두 번 보내면 정규화 결과 두 건의 event_id가 같은지 확인
 def test_collect_same_log_twice_has_same_id():
     run_id = uuid4().hex
@@ -170,7 +199,7 @@ def test_collect_same_log_twice_has_same_id():
 
     try:
         # 보내기 전에 정규화 토픽의 읽기 시작 위치를 지정
-        consumer.assign(normalized_end_offsets(consumer))
+        consumer.assign(end_offsets(consumer, NORMALIZED_TOPIC))
         send_raw_log(producer, raw, 2)    # 같은 원본 바이트를 두 번 보냄
         first, second = read_normalized_events(consumer, run_id, 2)
 
@@ -198,7 +227,7 @@ def test_collect_non_ip_source_kept_as_string():
     })
 
     try:
-        consumer.assign(normalized_end_offsets(consumer))
+        consumer.assign(end_offsets(consumer, NORMALIZED_TOPIC))
         send_raw_log(producer, raw, 1)
         # read_normalized_events()는 한 건을 읽어도 목록으로 반환
         event, = read_normalized_events(consumer, run_id, 1)
@@ -240,7 +269,7 @@ def test_collect_cloudtrail_sample_normalizes():
     })
 
     try:
-        consumer.assign(normalized_end_offsets(consumer))
+        consumer.assign(end_offsets(consumer, NORMALIZED_TOPIC))
         for raw, _ in samples:  # sample에서 raw만 사용 예정
             send_raw_log(producer, raw, 1)
         # eventId가 이번 run_id인 결과를 100건 모음
@@ -306,7 +335,7 @@ def test_collect_sg_ingress_port_is_extracted():
 
     try:
         # 보내기 전에 정규화 토픽의 읽기 시작 위치를 지정
-        consumer.assign(normalized_end_offsets(consumer))
+        consumer.assign(end_offsets(consumer, NORMALIZED_TOPIC))
         for raw, _ in samples:    # 보낼 때는 원본만 사용
             send_raw_log(producer, raw, 1)
         events = read_normalized_events(consumer, run_id, len(samples))
@@ -320,3 +349,58 @@ def test_collect_sg_ingress_port_is_extracted():
         assert events_by_raw[raw.decode("utf-8")]["dst_port"] == expected_ports
 
     check_event_schema(events)    # 필드 26개와 공통 검사도 같이 확인
+
+# 깨진 로그는 DLQ로, 뒤의 정상 로그는 정규화 토픽으로 가는지 확인
+def test_collect_broken_json_goes_to_dlq():
+    run_id = uuid4().hex
+    normal = make_raw_log(run_id, "192.0.2.10")
+    # 닫는 중괄호를 빼서 읽을 수 없는 JSON으로 만듦
+    broken = normal[:-1]
+
+    producer = Producer({"bootstrap.servers": KAFKA})
+    consumer = Consumer({
+        "bootstrap.servers": KAFKA,
+        "group.id": f"test-normalize-{run_id}",
+        "enable.auto.commit": False,
+        "allow.auto.create.topics": False,
+    })
+
+    try:
+        # 보내기 전에 두 토픽의 읽기 시작 위치를 지정
+        consumer.assign(
+            end_offsets(consumer, DLQ_TOPIC)
+            + end_offsets(consumer, NORMALIZED_TOPIC)
+        )
+
+        # 깨진 로그를 먼저, 정상 로그를 뒤에 보냄
+        send_raw_log(producer, broken, 1)
+        send_raw_log(producer, normal, 1)
+
+        # 두 토픽에서 이번 시험의 결과를 모음
+        messages = read_messages(consumer, run_id, 2)
+    finally:
+        consumer.close()    # 테스트가 실패해도 연결을 닫음
+
+    # 모은 메시지를 토픽별로 분리
+    dlq = [m for m in messages if m.topic() == DLQ_TOPIC]
+    normalized = [
+        m for m in messages if m.topic() == NORMALIZED_TOPIC
+    ]
+    # 각각 1건인지 확인
+    assert len(dlq) == 1, f"DLQ {len(dlq)}건"
+    assert len(normalized) == 1, f"정규화 {len(normalized)}건"
+
+    # DLQ 메시지는 세 필드뿐이고 원본이 그대로여야 함
+    assert json.loads(dlq[0].value()) == {
+        "stage": "normalize",
+        "reason": "PARSE_ERROR",
+        "original": broken.decode("utf-8"),
+    }
+    assert dlq[0].key() == b"cloudtrail"    # 로그 소스 값
+    assert not dlq[0].headers()    # 헤더는 두지 않음
+
+    # 정규화 토픽에는 뒤에 보낸 정상 로그가 있어야 함
+    event = json.loads(normalized[0].value())
+    assert event["raw"] == normal.decode("utf-8")
+
+    
