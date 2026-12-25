@@ -12,6 +12,7 @@ import java.util.Map;
 // Redis 대신 메모리에 값을 보관하는 시험용 캐시
 class FakeCache extends AbstractControllerService implements DistributedMapCacheClient {
     final Map<String, String> values = new HashMap<>();
+    boolean down;    // true면 Redis가 꺼진 것처럼 오류를 냄
     
     // Enrich가 넘긴 변환 코드로 값을 글자로 변환
     private static <T> String toText(T value, Serializer<T> serializer) throws IOException {
@@ -34,6 +35,8 @@ class FakeCache extends AbstractControllerService implements DistributedMapCache
             K key,
             Serializer<K> keySerializer,
             Deserializer<V> valueDeserializer) throws IOException {
+        
+        if (down) throw new IOException("Redis가 꺼짐");
         String value = values.get(toText(key, keySerializer));
         return valueDeserializer.deserialize(value == null ? null : value.getBytes(StandardCharsets.UTF_8));
     }
