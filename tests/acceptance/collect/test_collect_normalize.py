@@ -248,3 +248,58 @@ def test_collect_broken_json_goes_to_dlq():
     # 정규화 토픽에는 뒤에 보낸 정상 로그가 있어야 함
     event = json.loads(normalized[0].value())
     assert event["raw"] == normal.decode("utf-8")
+
+# 로그를 모두 보내고, 전부 같은 사유로 DLQ에 가는지 확인
+# raws: 보낼 원본 목록, reason: DLQ에 적혀야 할 사유
+def check_all_go_to_dlq(run_id, raws, reason):
+    producer = Producer({"bootstrap.servers": KAFKA})
+    consumer = Consumer({
+        "bootstrap.servers": KAFKA,
+        "group.id": f"test-normalize-{run_id}",
+        "enable.auto.commit": False,
+        "allow.auto.create.topics": False,
+    })
+
+    try:
+        # 보내기 전에 두 토픽의 읽기 시작 위치를 지정
+        consumer.assign(
+            end_offsets(consumer, DLQ_TOPIC)
+            + end_offsets(consumer, NORMALIZED_TOPIC)
+        )
+        for raw in raws:
+            send_raw_log(producer, raw, 1)
+        messages = read_messages(consumer, run_id, len(raws))
+    finally:
+        consumer.close()    # 테스트가 실패해도 연결을 닫음
+
+    # 정규화 토픽에는 한 건도 없어야 함
+    topics = [m.topic() for m in messages]
+    assert topics == [DLQ_TOPIC] * len(raws), topics
+
+    # 도착 순서와 상관없이 원본으로 짝을 찾음
+    results = {}
+    for m in messages:
+        dlq = json.loads(m.value())
+        results[dlq["original"]] = dlq["reason"]
+
+    # 보낸 원본마다 기대한 사유가 적혀 있어야 함
+    assert results == {
+        raw.decode("utf-8"): reason for raw in raws
+    }
+
+# 필수값이 없는 로그가 MISSING_REQUIRED로 DLQ에 가는지 확인
+def test_collect_missing_required_goes_to_dlq():
+    run_id = uuid4().hex
+    normal = json.loads(make_raw_log(run_id, "192.0.2.10"))
+
+    # 정상 로그에서 필수값을 하나씩 뺌
+    no_time = {**normal}
+    del no_time["eventTime"]
+    no_source = {**normal}
+    del no_source["eventSource"]
+
+    # S3 파일 모양의 묶음으로, eventTime이 없음
+    records = {"Records": [normal]}
+
+    raws = [json.dumps(log).encode("utf-8") for log in (no_time, no_source, records)]
+    check_all_go_to_dlq(run_id, raws, "MISSING_REQUIRED")
