@@ -1,0 +1,1662 @@
+{
+  "externalControllerServices" : { },
+  "flow" : {
+    "createdTimestamp" : 1797423320438,
+    "description" : "raw 토픽을 읽어 정규화 토픽에 쓰는 정규화 흐름",
+    "identifier" : "normalize",
+    "lastModifiedTimestamp" : 1797423320438,
+    "name" : "normalize",
+    "versionCount" : 0
+  },
+  "flowContents" : {
+    "comments" : "CloudTrail 원본을 읽어 공통 이벤트 필드로 변환하고 Kafka 정규화 토픽에 발행한다.",
+    "componentType" : "PROCESS_GROUP",
+    "connections" : [ {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "01ff374b-9d34-3d39-a007-c7bcdebb6a17",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "failed to get keys or mismatched",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure", "unmatched" ],
+      "source" : {
+        "comments" : "정규화된 src_ip와 host를 FlowFile 속성으로 추출한다. 두 값은 Kafka 메시지 키 선택에 쓰인다.",
+        "groupId" : "flow-contents-group",
+        "id" : "5ef304b5-604e-3d0c-8999-64c431685983",
+        "name" : "EvaluateJsonPath",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 11
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "CloudTrail 원본 필드를 공통 이벤트 필드로 옮긴다. 원본 로그와 이벤트 식별자는 유지한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "48e452eb-4894-3239-ba24-f40504aed569",
+        "name" : "JoltTransformJSON",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "1ab4b928-66c6-33e6-b2e5-1a6b6ba088a2",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "raw log with eventId",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "원본 바이트로 이벤트 식별자(eventId)를 계산하고, 원본 로그와 파싱한 JSON을 다음 단계에 전달한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "cb6fdb0e-7f25-340c-8ebd-775f9125d6a5",
+        "name" : "ExecuteScript",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 6
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "239c8b0b-6a6d-3fe2-9c90-5c56e0d519d1",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "failed to process script",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "원본 바이트로 이벤트 식별자(eventId)를 계산하고, 원본 로그와 파싱한 JSON을 다음 단계에 전달한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "cb6fdb0e-7f25-340c-8ebd-775f9125d6a5",
+        "name" : "ExecuteScript",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 5
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "23a19aa8-2c8e-49dc-a44e-74ca43b1f82c",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "failed to add ingestion timestamp",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "정규화 토픽에 발행하기 직전의 UTC 시각을 ingested_at에 기록한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "3e361391-6495-3eaf-9d3a-69a998a1994b",
+        "name" : "Set ingested_at",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 13
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화된 src_ip와 host를 FlowFile 속성으로 추출한다. 두 값은 Kafka 메시지 키 선택에 쓰인다.",
+        "groupId" : "flow-contents-group",
+        "id" : "5ef304b5-604e-3d0c-8999-64c431685983",
+        "name" : "EvaluateJsonPath",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "353524f9-8a25-301e-af54-cf13eed2d7e8",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "normalized fields",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "CloudTrail 원본 필드를 공통 이벤트 필드로 옮긴다. 원본 로그와 이벤트 식별자는 유지한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "48e452eb-4894-3239-ba24-f40504aed569",
+        "name" : "JoltTransformJSON",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 9
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ {
+        "x" : 992.0,
+        "y" : 712.0
+      }, {
+        "x" : 992.0,
+        "y" : 760.0
+      } ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "87954a6b-63dd-3985-ba1a-fdb50292e7c7",
+        "name" : "PublishKafka",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "413e1108-235c-3e32-9fb0-ca97ce544410",
+      "labelIndex" : 1,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "retry to publish Kafka",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "87954a6b-63dd-3985-ba1a-fdb50292e7c7",
+        "name" : "PublishKafka",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 2
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ {
+        "x" : 1694.655517578125,
+        "y" : 703.0147552490234
+      }, {
+        "x" : 1694.655517578125,
+        "y" : 753.0147552490234
+      } ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+        "name" : "Publish DLQ",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "4881fc4c-765f-3f40-a8e0-98499f7539f7",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "retry to publish DLQ",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+        "name" : "Publish DLQ",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 16
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "원본 바이트로 이벤트 식별자(eventId)를 계산하고, 원본 로그와 파싱한 JSON을 다음 단계에 전달한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "cb6fdb0e-7f25-340c-8ebd-775f9125d6a5",
+        "name" : "ExecuteScript",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "57a27b9c-223a-3c5d-98d9-180dccd95d71",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "raw log",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "logs.raw.trail에서 CloudTrail 원본을 읽는다. \n읽은 토픽 이름은 로그 소스를 판별할 때 사용한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "924c0a86-93aa-3611-b595-c40508a1d431",
+        "name" : "ConsumeKafka",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 3
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ {
+        "x" : 1693.0,
+        "y" : 207.0
+      }, {
+        "x" : 1693.0,
+        "y" : 257.0
+      } ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "6311e069-1dbf-34c3-9d70-2182b087c952",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "retry to build DLQ message",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 15
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "820c6c3d-f50b-30aa-b992-7b5421367fb8",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "failed to transform fields",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "CloudTrail 원본 필드를 공통 이벤트 필드로 옮긴다. 원본 로그와 이벤트 식별자는 유지한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "48e452eb-4894-3239-ba24-f40504aed569",
+        "name" : "JoltTransformJSON",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 8
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+        "name" : "Publish DLQ",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "da862249-8517-33f3-9ef2-5cf4ab8871a5",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "DLQ message",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 14
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화 토픽에 발행하기 직전의 UTC 시각을 ingested_at에 기록한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "3e361391-6495-3eaf-9d3a-69a998a1994b",
+        "name" : "Set ingested_at",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "eaf17877-c01d-3d37-a23f-df45c4b5dd28",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "events with Kafka message keys",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "matched" ],
+      "source" : {
+        "comments" : "정규화된 src_ip와 host를 FlowFile 속성으로 추출한다. 두 값은 Kafka 메시지 키 선택에 쓰인다.",
+        "groupId" : "flow-contents-group",
+        "id" : "5ef304b5-604e-3d0c-8999-64c431685983",
+        "name" : "EvaluateJsonPath",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 10
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "87954a6b-63dd-3985-ba1a-fdb50292e7c7",
+        "name" : "PublishKafka",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "feb678cb-d95e-4b98-b844-bd12aed03b73",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "events with ingestion timestamp",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "정규화 토픽에 발행하기 직전의 UTC 시각을 ingested_at에 기록한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "3e361391-6495-3eaf-9d3a-69a998a1994b",
+        "name" : "Set ingested_at",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 12
+    } ],
+    "controllerServices" : [ {
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-kafka-3-service-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "ConsumeKafka와 PublishKafka가 사용하는 Kafka 연결이다. \n접속 주소와 보안 방식은 collect 매개변수로 지정한다.",
+      "componentType" : "CONTROLLER_SERVICE",
+      "controllerServiceApis" : [ {
+        "bundle" : {
+          "artifact" : "nifi-kafka-service-api-nar",
+          "group" : "org.apache.nifi",
+          "version" : "2.13.0"
+        },
+        "type" : "org.apache.nifi.kafka.service.api.KafkaConnectionService"
+      } ],
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "ec290593-9826-30f9-b765-c231c282eb23",
+      "name" : "Kafka",
+      "properties" : {
+        "ack.wait.time" : "5 sec",
+        "max.poll.records" : "10000",
+        "Max Partition Fetch Size" : "1 MB",
+        "bootstrap.servers" : "#{KAFKA_BOOTSTRAP_SERVERS}",
+        "security.protocol" : "#{KAFKA_SECURITY_PROTOCOL}",
+        "sasl.mechanism" : "GSSAPI",
+        "isolation.level" : "read_committed",
+        "max.block.ms" : "5 sec",
+        "Max Fetch Size" : "50 MB",
+        "default.api.timeout.ms" : "60 sec"
+      },
+      "propertyDescriptors" : {
+        "ack.wait.time" : {
+          "displayName" : "Acknowledgment Wait Time",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "ack.wait.time",
+          "sensitive" : false
+        },
+        "sasl.username" : {
+          "displayName" : "SASL Username",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "sasl.username",
+          "sensitive" : false
+        },
+        "max.poll.records" : {
+          "displayName" : "Max Poll Records",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "max.poll.records",
+          "sensitive" : false
+        },
+        "Max Partition Fetch Size" : {
+          "displayName" : "Max Partition Fetch Size",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max Partition Fetch Size",
+          "sensitive" : false
+        },
+        "bootstrap.servers" : {
+          "displayName" : "Bootstrap Servers",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "bootstrap.servers",
+          "sensitive" : false
+        },
+        "sasl.kerberos.service.name" : {
+          "displayName" : "Kerberos Service Name",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "sasl.kerberos.service.name",
+          "sensitive" : false
+        },
+        "security.protocol" : {
+          "displayName" : "Security Protocol",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "security.protocol",
+          "sensitive" : false
+        },
+        "SSL Context Service" : {
+          "displayName" : "SSL Context Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "SSL Context Service",
+          "sensitive" : false
+        },
+        "sasl.mechanism" : {
+          "displayName" : "SASL Mechanism",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "sasl.mechanism",
+          "sensitive" : false
+        },
+        "isolation.level" : {
+          "displayName" : "Transaction Isolation Level",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "isolation.level",
+          "sensitive" : false
+        },
+        "oauth2-access-token-provider-service" : {
+          "displayName" : "OAuth2 Access Token Provider Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "oauth2-access-token-provider-service",
+          "sensitive" : false
+        },
+        "max.block.ms" : {
+          "displayName" : "Max Metadata Wait Time",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "max.block.ms",
+          "sensitive" : false
+        },
+        "kerberos-user-service" : {
+          "displayName" : "Kerberos User Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "kerberos-user-service",
+          "sensitive" : false
+        },
+        "sasl.password" : {
+          "displayName" : "SASL Password",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "sasl.password",
+          "sensitive" : true
+        },
+        "Max Fetch Size" : {
+          "displayName" : "Max Fetch Size",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max Fetch Size",
+          "sensitive" : false
+        },
+        "default.api.timeout.ms" : {
+          "displayName" : "Client Timeout",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "default.api.timeout.ms",
+          "sensitive" : false
+        }
+      },
+      "scheduledState" : "DISABLED",
+      "type" : "org.apache.nifi.kafka.service.Kafka3ConnectionService"
+    } ],
+    "defaultBackPressureDataSizeThreshold" : "1 GB",
+    "defaultBackPressureObjectThreshold" : 10000,
+    "defaultFlowFileExpiration" : "0 sec",
+    "executionEngine" : "INHERITED",
+    "externalControllerServiceReferences" : { },
+    "flowFileConcurrency" : "UNBOUNDED",
+    "flowFileOutboundPolicy" : "STREAM_WHEN_AVAILABLE",
+    "funnels" : [ ],
+    "identifier" : "flow-contents-group",
+    "inputPorts" : [ ],
+    "labels" : [ ],
+    "maxConcurrentTasks" : 1,
+    "name" : "normalize",
+    "outputPorts" : [ ],
+    "parameterContextName" : "collect",
+    "position" : {
+      "x" : 0.0,
+      "y" : 0.0
+    },
+    "processGroups" : [ ],
+    "processors" : [ {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-scripting-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "정규화 토픽에 발행하기 직전의 UTC 시각을 ingested_at에 기록한다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "3e361391-6495-3eaf-9d3a-69a998a1994b",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "Set ingested_at",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 520.0,
+        "y" : 472.0
+      },
+      "properties" : {
+        "Script Engine" : "Groovy",
+        "Script Body" : "import groovy.json.JsonException\nimport groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport java.nio.charset.StandardCharsets\nimport java.time.Instant\nimport java.time.format.DateTimeParseException\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// 정규화된 JSON 본문을 읽음\ndef event\ntry {\n    event = session.read(flowFile).withCloseable { input ->\n        new JsonSlurper().parse(input, StandardCharsets.UTF_8.name())\n    }\n} catch (JsonException ignored) {\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\n// JSON 객체를 읽은 경우에만 필드를 추가함\nif (!(event instanceof Map)) {\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\n// 발행 직전의 UTC 시각을 추가함\nevent['ingested_at'] = Instant.now().toString()\n\n// 매개변수로 받은 이벤트 스키마를 읽음\ndef schema = new JsonSlurper().parseText(\n    eventSchemaJson.evaluateAttributeExpressions(flowFile).getValue()\n)\n\n// 스키마에서 필수로 정한 필드 중 값이 비어 있는 첫 번째 필드를 찾음\ndef missingField = schema.fields.find { field, rule ->\n    def value = event[field]\n    rule.required == true && (value == null || (value instanceof String && value.isEmpty()))\n}\n\nif (missingField != null) {\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'MISSING_REQUIRED')\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.field', missingField.key.toString())\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\n// 스키마의 type별 검사\ndef typeChecks = [\n    string: { value -> value instanceof String },\n    integer: { value ->\n        value instanceof Number && new BigDecimal(value.toString()).stripTrailingZeros().scale() <= 0\n    },\n    array: { value -> value instanceof List }\n]\n\n// 공통 검사(check-events.mjs)와 같은 IP 모양\ndef ipv4 = /(25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}/\ndef ipv6 = /[0-9a-fA-F:]+:[0-9a-fA-F:.]*/\n\n// 스키마의 format별 검사\ndef formatChecks = [\n    'date-time': { value ->\n        try {\n            Instant.parse(value)\n            value.endsWith('Z')    // UTC로 적힌 시각만 인정함\n        } catch (DateTimeParseException ignored) {\n            false\n        }\n    },\n    ip: { value -> value ==~ ipv4 || value ==~ ipv6 }\n]\n\n// 타입 · 허용값 · 범위 · 형식이 맞지 않는 첫 번째 필드를 찾음\ndef invalidField = schema.fields.find { field, rule ->\n    def value = event[field]\n    // 빈 선택 필드는 허용하고, 빈 필수 필드는 앞에서 검사함\n    if (value == null || (value instanceof String && value.isEmpty())) return false\n\n    def checkType = typeChecks[rule.type]\n    def invalidType = checkType == null || !checkType.call(value)\n    def invalidEnum = rule.enum != null && !rule.enum.contains(value)\n\n    // 숫자이고 스키마에 min · max가 있을 때만 범위를 봄\n    def invalidRange = value instanceof Number &&\n            ((rule.min != null && value < rule.min) || (rule.max != null && value > rule.max))\n\n    // 타입이 맞고 스키마에 format이 있을 때만 형식을 봄\n    def checkFormat = formatChecks[rule.format]\n    def invalidFormat = !invalidType && rule.format != null &&\n            (checkFormat == null || !checkFormat.call(value))\n\n    invalidType || invalidEnum || invalidRange || invalidFormat\n}\n\n// 스키마가 추가 필드를 막아 두었으면 등록되지 않은 첫 번째 필드를 찾음\ndef unknownField = schema.additional == false ?\n        event.keySet().find { field -> !schema.fields.containsKey(field) } : null\n\nif (unknownField != null) {\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'INVALID_VALUE')\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.field', unknownField.toString())\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\nif (invalidField != null) {\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'INVALID_VALUE')\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.field', invalidField.key.toString())\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\n// 스키마에 있는데 이벤트에 없는 필드를 null로 채움\nschema.fields.keySet().each { field ->\n    if (!event.containsKey(field)) event[field] = null\n}\n\n// 검사를 통과한 본문을 다시 써서 발행 단계로 넘김\nbyte[] content = JsonOutput.toJson(event).getBytes(StandardCharsets.UTF_8)\nflowFile = session.write(flowFile, { output -> output.write(content) } as OutputStreamCallback)\nsession.transfer(flowFile, REL_SUCCESS)",
+        "eventSchemaJson" : "#{EVENT_SCHEMA_JSON}"
+      },
+      "propertyDescriptors" : {
+        "Script File" : {
+          "displayName" : "Script File",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script File",
+          "resourceDefinition" : {
+            "cardinality" : "SINGLE",
+            "resourceTypes" : [ "FILE" ]
+          },
+          "sensitive" : false
+        },
+        "Script Engine" : {
+          "displayName" : "Script Engine",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Engine",
+          "sensitive" : false
+        },
+        "Script Body" : {
+          "displayName" : "Script Body",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Body",
+          "sensitive" : false
+        },
+        "eventSchemaJson" : {
+          "displayName" : "eventSchemaJson",
+          "dynamic" : true,
+          "identifiesControllerService" : false,
+          "name" : "eventSchemaJson",
+          "sensitive" : false
+        },
+        "Module Directory" : {
+          "displayName" : "Module Directory",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Module Directory",
+          "resourceDefinition" : {
+            "cardinality" : "MULTIPLE",
+            "resourceTypes" : [ "DIRECTORY", "FILE" ]
+          },
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.script.ExecuteScript",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-jolt-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "CloudTrail 원본 필드를 공통 이벤트 필드로 옮긴다. 원본 로그와 이벤트 식별자는 유지한다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "48e452eb-4894-3239-ba24-f40504aed569",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "JoltTransformJSON",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 520.0,
+        "y" : 72.0
+      },
+      "properties" : {
+        "JSON Source" : "FLOW_FILE",
+        "Jolt Transform" : "jolt-transform-chain",
+        "Max String Length" : "20 MB",
+        "Transform Cache Size" : "1",
+        "Retain Unicode Escape Sequences" : "false",
+        "Pretty Print" : "false",
+        "Jolt Specification" : "[\n  {\n    \"operation\": \"shift\",\n    \"spec\": {\n      \"event_id\": \"event_id\",\n      \"source_type\": \"source_type\",\n      \"raw\": \"raw\",\n      \"cloud_account\": \"cloud_account\",\n      \"user\": \"user\",\n      \"action\": \"action\",\n      \"message\": \"message\",\n      \"dst_port\": \"dst_port\",\n      \"record\": {\n  \"sourceIPAddress\": \"src_ip\",\n  \"eventSource\": \"host\",\n  \"eventName\": \"event_name\",\n  \"eventTime\": \"\\\\@timestamp\",\n  \"awsRegion\": \"cloud_region\",\n  \"userIdentity\": {\n    \"type\": \"user_type\"\n  }\n}\n    }\n},\n  {\n    \"operation\": \"default\",\n    \"spec\": {\n      \"event_count\": 1\n    }\n  }\n]"
+      },
+      "propertyDescriptors" : {
+        "JSON Source" : {
+          "displayName" : "JSON Source",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "JSON Source",
+          "sensitive" : false
+        },
+        "Jolt Transform" : {
+          "displayName" : "Jolt Transform",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Jolt Transform",
+          "sensitive" : false
+        },
+        "JSON Source Attribute" : {
+          "displayName" : "JSON Source Attribute",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "JSON Source Attribute",
+          "sensitive" : false
+        },
+        "Max String Length" : {
+          "displayName" : "Max String Length",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max String Length",
+          "sensitive" : false
+        },
+        "Transform Cache Size" : {
+          "displayName" : "Transform Cache Size",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Transform Cache Size",
+          "sensitive" : false
+        },
+        "Retain Unicode Escape Sequences" : {
+          "displayName" : "Retain Unicode Escape Sequences",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Retain Unicode Escape Sequences",
+          "sensitive" : false
+        },
+        "Custom Transformation Class Name" : {
+          "displayName" : "Custom Transformation Class Name",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Custom Transformation Class Name",
+          "sensitive" : false
+        },
+        "Custom Module Directory" : {
+          "displayName" : "Custom Module Directory",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Custom Module Directory",
+          "resourceDefinition" : {
+            "cardinality" : "MULTIPLE",
+            "resourceTypes" : [ "DIRECTORY", "FILE" ]
+          },
+          "sensitive" : false
+        },
+        "Pretty Print" : {
+          "displayName" : "Pretty Print",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Pretty Print",
+          "sensitive" : false
+        },
+        "Jolt Specification" : {
+          "displayName" : "Jolt Specification",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Jolt Specification",
+          "resourceDefinition" : {
+            "cardinality" : "SINGLE",
+            "resourceTypes" : [ "FILE", "TEXT" ]
+          },
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.jolt.JoltTransformJSON",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-standard-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "정규화된 src_ip와 host를 FlowFile 속성으로 추출한다. 두 값은 Kafka 메시지 키 선택에 쓰인다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "5ef304b5-604e-3d0c-8999-64c431685983",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "EvaluateJsonPath",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 520.0,
+        "y" : 272.0
+      },
+      "properties" : {
+        "src_ip" : "$.src_ip",
+        "Destination" : "flowfile-attribute",
+        "Max String Length" : "20 MB",
+        "Return Type" : "scalar",
+        "host" : "$.host",
+        "Null Value Representation" : "empty string",
+        "Path Not Found Behavior" : "skip"
+      },
+      "propertyDescriptors" : {
+        "src_ip" : {
+          "displayName" : "src_ip",
+          "dynamic" : true,
+          "identifiesControllerService" : false,
+          "name" : "src_ip",
+          "sensitive" : false
+        },
+        "Destination" : {
+          "displayName" : "Destination",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Destination",
+          "sensitive" : false
+        },
+        "Max String Length" : {
+          "displayName" : "Max String Length",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max String Length",
+          "sensitive" : false
+        },
+        "Return Type" : {
+          "displayName" : "Return Type",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Return Type",
+          "sensitive" : false
+        },
+        "host" : {
+          "displayName" : "host",
+          "dynamic" : true,
+          "identifiesControllerService" : false,
+          "name" : "host",
+          "sensitive" : false
+        },
+        "Null Value Representation" : {
+          "displayName" : "Null Value Representation",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Null Value Representation",
+          "sensitive" : false
+        },
+        "Path Not Found Behavior" : {
+          "displayName" : "Path Not Found Behavior",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Path Not Found Behavior",
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.standard.EvaluateJsonPath",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-scripting-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "Build DLQ message",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 1216.0,
+        "y" : 168.0
+      },
+      "properties" : {
+        "Script Engine" : "Groovy",
+        "Script Body" : "import groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport java.nio.charset.StandardCharsets\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\n// 정규화에 실패한 로그만 들어옴\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// 본문을 글자로 읽음. UTF-8이 아닌 바이트는 대체 문자로 바뀜\nString body = session.read(flowFile).withCloseable { input ->\n    new String(input.bytes, StandardCharsets.UTF_8)\n}\n\n// event_id는 첫 ExecuteScript가 성공할 때 붙음\n// true: 그 뒤 단계에서 실패, false: 첫 ExecuteScript에서 실패\ndef passedFirstStep = flowFile.getAttribute('event_id') != null\n\n// 원본 꺼내기\ndef original\nif (passedFirstStep) {\n    // 본문이 정규화 필드로 바뀌었으므로 raw에서 꺼냄\n    original = new JsonSlurper().parseText(body)['raw']\n} else {\n    // 본문이 받은 원본 그대로임\n    original = body\n}\n\n// 사유 정하기. 앞 단계가 적어 둔 사유가 있으면 그대로 씀\ndef reason = flowFile.getAttribute('normalize.failure.reason')\nif (reason == null) {\n    // 첫 단계를 통과했으면 값이 잘못된 것, 아니면 원본을 읽지 못한 것\n    reason = passedFirstStep ? 'INVALID_VALUE' : 'PARSE_ERROR'\n}\n\n// 메시지 키로 쓸 로그 소스는 읽은 토픽으로 정함\ndef sourceTypes = [\n    'logs.raw.trail': 'cloudtrail',\n    'logs.raw.waf': 'aws_waf'\n]\ndef sourceType = sourceTypes[flowFile.getAttribute('kafka.topic')]\n\n// DLQ 메시지에는 세 가지 필드가 존재\ndef message = JsonOutput.toJson(\n    [stage: 'normalize', reason: reason, original: original]\n)\nflowFile = session.write(flowFile, { output ->\n    output.write(message.getBytes(StandardCharsets.UTF_8))\n} as OutputStreamCallback)\nflowFile = session.putAttribute(flowFile, 'source_type', sourceType)\n\n// 원본 내용은 로그에 남기지 않고 사유와 위치만 남김\nlog.error('정규화 실패 -> DLQ: reason={}, topic={}, offset={}', [\n    reason,\n    flowFile.getAttribute('kafka.topic'),\n    flowFile.getAttribute('kafka.offset')\n] as Object[])\n\nsession.transfer(flowFile, REL_SUCCESS)"
+      },
+      "propertyDescriptors" : {
+        "Script File" : {
+          "displayName" : "Script File",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script File",
+          "resourceDefinition" : {
+            "cardinality" : "SINGLE",
+            "resourceTypes" : [ "FILE" ]
+          },
+          "sensitive" : false
+        },
+        "Script Engine" : {
+          "displayName" : "Script Engine",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Engine",
+          "sensitive" : false
+        },
+        "Script Body" : {
+          "displayName" : "Script Body",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Body",
+          "sensitive" : false
+        },
+        "Module Directory" : {
+          "displayName" : "Module Directory",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Module Directory",
+          "resourceDefinition" : {
+            "cardinality" : "MULTIPLE",
+            "resourceTypes" : [ "DIRECTORY", "FILE" ]
+          },
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.script.ExecuteScript",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ "success" ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-kafka-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "87954a6b-63dd-3985-ba1a-fdb50292e7c7",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "PublishKafka",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 520.0,
+        "y" : 672.0
+      },
+      "properties" : {
+        "compression.type" : "none",
+        "acks" : "all",
+        "Kafka Key Attribute Encoding" : "utf-8",
+        "Record Metadata Strategy" : "FROM_PROPERTIES",
+        "Header Encoding" : "UTF-8",
+        "max.request.size" : "1 MB",
+        "Topic Name" : "logs.normalized",
+        "Kafka Key" : "${src_ip:replaceEmpty(${host})}",
+        "Kafka Connection Service" : "ec290593-9826-30f9-b765-c231c282eb23",
+        "Publish Strategy" : "USE_VALUE",
+        "Failure Strategy" : "Route to Failure",
+        "partitioner.class" : "org.apache.kafka.clients.producer.internals.DefaultPartitioner",
+        "Transactions Enabled" : "false"
+      },
+      "propertyDescriptors" : {
+        "compression.type" : {
+          "displayName" : "Compression Type",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "compression.type",
+          "sensitive" : false
+        },
+        "acks" : {
+          "displayName" : "Delivery Guarantee",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "acks",
+          "sensitive" : false
+        },
+        "Message Demarcator" : {
+          "displayName" : "Message Demarcator",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Message Demarcator",
+          "sensitive" : false
+        },
+        "Kafka Key Attribute Encoding" : {
+          "displayName" : "Kafka Key Attribute Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Kafka Key Attribute Encoding",
+          "sensitive" : false
+        },
+        "Record Reader" : {
+          "displayName" : "Record Reader",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Reader",
+          "sensitive" : false
+        },
+        "Record Metadata Strategy" : {
+          "displayName" : "Record Metadata Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Record Metadata Strategy",
+          "sensitive" : false
+        },
+        "Transactional ID Prefix" : {
+          "displayName" : "Transactional ID Prefix",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Transactional ID Prefix",
+          "sensitive" : false
+        },
+        "Header Encoding" : {
+          "displayName" : "Header Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Encoding",
+          "sensitive" : false
+        },
+        "max.request.size" : {
+          "displayName" : "Max Request Size",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "max.request.size",
+          "sensitive" : false
+        },
+        "Topic Name" : {
+          "displayName" : "Topic Name",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Topic Name",
+          "sensitive" : false
+        },
+        "Kafka Key" : {
+          "displayName" : "Kafka Key",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Kafka Key",
+          "sensitive" : false
+        },
+        "partition" : {
+          "displayName" : "Partition",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "partition",
+          "sensitive" : false
+        },
+        "Kafka Connection Service" : {
+          "displayName" : "Kafka Connection Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Kafka Connection Service",
+          "sensitive" : false
+        },
+        "Publish Strategy" : {
+          "displayName" : "Publish Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Publish Strategy",
+          "sensitive" : false
+        },
+        "Record Key Writer" : {
+          "displayName" : "Record Key Writer",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Key Writer",
+          "sensitive" : false
+        },
+        "Failure Strategy" : {
+          "displayName" : "Failure Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Failure Strategy",
+          "sensitive" : false
+        },
+        "partitioner.class" : {
+          "displayName" : "Partitioner Class",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "partitioner.class",
+          "sensitive" : false
+        },
+        "Record Writer" : {
+          "displayName" : "Record Writer",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Writer",
+          "sensitive" : false
+        },
+        "Transactions Enabled" : {
+          "displayName" : "Transactions Enabled",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Transactions Enabled",
+          "sensitive" : false
+        },
+        "Message Key Field" : {
+          "displayName" : "Message Key Field",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Message Key Field",
+          "sensitive" : false
+        },
+        "FlowFile Attribute Header Pattern" : {
+          "displayName" : "FlowFile Attribute Header Pattern",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "FlowFile Attribute Header Pattern",
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.kafka.processors.PublishKafka",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-kafka-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "logs.raw.trail에서 CloudTrail 원본을 읽는다. \n읽은 토픽 이름은 로그 소스를 판별할 때 사용한다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "924c0a86-93aa-3611-b595-c40508a1d431",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "ConsumeKafka",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 520.0,
+        "y" : -328.0
+      },
+      "properties" : {
+        "Topics" : "logs.raw.trail",
+        "Commit Offsets" : "true",
+        "Key Format" : "byte-array",
+        "Key Attribute Encoding" : "utf-8",
+        "Topic Format" : "names",
+        "Header Format" : "string",
+        "Header Encoding" : "UTF-8",
+        "Max Uncommitted Time" : "100 millis",
+        "Schema Conflict Resolution" : "CREATE_NEW_FLOWFILE",
+        "Kafka Connection Service" : "ec290593-9826-30f9-b765-c231c282eb23",
+        "Separate By Key" : "false",
+        "Processing Strategy" : "FLOW_FILE",
+        "Group ID" : "nifi-normalize",
+        "auto.offset.reset" : "earliest",
+        "Output Strategy" : "USE_VALUE"
+      },
+      "propertyDescriptors" : {
+        "Topics" : {
+          "displayName" : "Topics",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Topics",
+          "sensitive" : false
+        },
+        "Commit Offsets" : {
+          "displayName" : "Commit Offsets",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Commit Offsets",
+          "sensitive" : false
+        },
+        "Header Name Pattern" : {
+          "displayName" : "Header Name Pattern",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Name Pattern",
+          "sensitive" : false
+        },
+        "Header Name Prefix" : {
+          "displayName" : "Header Name Prefix",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Name Prefix",
+          "sensitive" : false
+        },
+        "Key Format" : {
+          "displayName" : "Key Format",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Key Format",
+          "sensitive" : false
+        },
+        "Key Record Reader" : {
+          "displayName" : "Key Record Reader",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Key Record Reader",
+          "sensitive" : false
+        },
+        "Message Demarcator" : {
+          "displayName" : "Message Demarcator",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Message Demarcator",
+          "sensitive" : false
+        },
+        "Record Reader" : {
+          "displayName" : "Record Reader",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Reader",
+          "sensitive" : false
+        },
+        "Key Attribute Encoding" : {
+          "displayName" : "Key Attribute Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Key Attribute Encoding",
+          "sensitive" : false
+        },
+        "Max Uncommitted Size" : {
+          "displayName" : "Max Uncommitted Size",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max Uncommitted Size",
+          "sensitive" : false
+        },
+        "Topic Format" : {
+          "displayName" : "Topic Format",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Topic Format",
+          "sensitive" : false
+        },
+        "Header Format" : {
+          "displayName" : "Header Format",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Format",
+          "sensitive" : false
+        },
+        "Header Encoding" : {
+          "displayName" : "Header Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Encoding",
+          "sensitive" : false
+        },
+        "Max Uncommitted Time" : {
+          "displayName" : "Max Uncommitted Time",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max Uncommitted Time",
+          "sensitive" : false
+        },
+        "Schema Conflict Resolution" : {
+          "displayName" : "Schema Conflict Resolution",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Schema Conflict Resolution",
+          "sensitive" : false
+        },
+        "Kafka Connection Service" : {
+          "displayName" : "Kafka Connection Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Kafka Connection Service",
+          "sensitive" : false
+        },
+        "Separate By Key" : {
+          "displayName" : "Separate By Key",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Separate By Key",
+          "sensitive" : false
+        },
+        "Processing Strategy" : {
+          "displayName" : "Processing Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Processing Strategy",
+          "sensitive" : false
+        },
+        "Record Writer" : {
+          "displayName" : "Record Writer",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Writer",
+          "sensitive" : false
+        },
+        "Group ID" : {
+          "displayName" : "Group ID",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Group ID",
+          "sensitive" : false
+        },
+        "auto.offset.reset" : {
+          "displayName" : "Auto Offset Reset",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "auto.offset.reset",
+          "sensitive" : false
+        },
+        "Output Strategy" : {
+          "displayName" : "Output Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Output Strategy",
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.kafka.processors.ConsumeKafka",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ "success" ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-kafka-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "Publish DLQ",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 1216.0,
+        "y" : 664.0
+      },
+      "properties" : {
+        "compression.type" : "none",
+        "acks" : "all",
+        "Kafka Key Attribute Encoding" : "utf-8",
+        "Record Metadata Strategy" : "FROM_PROPERTIES",
+        "Header Encoding" : "UTF-8",
+        "max.request.size" : "1 MB",
+        "Topic Name" : "logs.dlq.pre-normalize",
+        "Kafka Key" : "${source_type}",
+        "Kafka Connection Service" : "ec290593-9826-30f9-b765-c231c282eb23",
+        "Publish Strategy" : "USE_VALUE",
+        "Failure Strategy" : "Route to Failure",
+        "partitioner.class" : "org.apache.kafka.clients.producer.internals.DefaultPartitioner",
+        "Transactions Enabled" : "false"
+      },
+      "propertyDescriptors" : {
+        "compression.type" : {
+          "displayName" : "Compression Type",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "compression.type",
+          "sensitive" : false
+        },
+        "acks" : {
+          "displayName" : "Delivery Guarantee",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "acks",
+          "sensitive" : false
+        },
+        "Message Demarcator" : {
+          "displayName" : "Message Demarcator",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Message Demarcator",
+          "sensitive" : false
+        },
+        "Kafka Key Attribute Encoding" : {
+          "displayName" : "Kafka Key Attribute Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Kafka Key Attribute Encoding",
+          "sensitive" : false
+        },
+        "Record Reader" : {
+          "displayName" : "Record Reader",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Reader",
+          "sensitive" : false
+        },
+        "Record Metadata Strategy" : {
+          "displayName" : "Record Metadata Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Record Metadata Strategy",
+          "sensitive" : false
+        },
+        "Transactional ID Prefix" : {
+          "displayName" : "Transactional ID Prefix",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Transactional ID Prefix",
+          "sensitive" : false
+        },
+        "Header Encoding" : {
+          "displayName" : "Header Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Encoding",
+          "sensitive" : false
+        },
+        "max.request.size" : {
+          "displayName" : "Max Request Size",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "max.request.size",
+          "sensitive" : false
+        },
+        "Topic Name" : {
+          "displayName" : "Topic Name",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Topic Name",
+          "sensitive" : false
+        },
+        "Kafka Key" : {
+          "displayName" : "Kafka Key",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Kafka Key",
+          "sensitive" : false
+        },
+        "partition" : {
+          "displayName" : "Partition",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "partition",
+          "sensitive" : false
+        },
+        "Kafka Connection Service" : {
+          "displayName" : "Kafka Connection Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Kafka Connection Service",
+          "sensitive" : false
+        },
+        "Publish Strategy" : {
+          "displayName" : "Publish Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Publish Strategy",
+          "sensitive" : false
+        },
+        "Record Key Writer" : {
+          "displayName" : "Record Key Writer",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Key Writer",
+          "sensitive" : false
+        },
+        "Failure Strategy" : {
+          "displayName" : "Failure Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Failure Strategy",
+          "sensitive" : false
+        },
+        "partitioner.class" : {
+          "displayName" : "Partitioner Class",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "partitioner.class",
+          "sensitive" : false
+        },
+        "Record Writer" : {
+          "displayName" : "Record Writer",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Writer",
+          "sensitive" : false
+        },
+        "Transactions Enabled" : {
+          "displayName" : "Transactions Enabled",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Transactions Enabled",
+          "sensitive" : false
+        },
+        "Message Key Field" : {
+          "displayName" : "Message Key Field",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Message Key Field",
+          "sensitive" : false
+        },
+        "FlowFile Attribute Header Pattern" : {
+          "displayName" : "FlowFile Attribute Header Pattern",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "FlowFile Attribute Header Pattern",
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.kafka.processors.PublishKafka",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-scripting-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "원본 바이트로 이벤트 식별자(eventId)를 계산하고, 원본 로그와 파싱한 JSON을 다음 단계에 전달한다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "cb6fdb0e-7f25-340c-8ebd-775f9125d6a5",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "ExecuteScript",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 520.0,
+        "y" : -128.0
+      },
+      "properties" : {
+        "Script Engine" : "Groovy",
+        "Script Body" : "import java.nio.ByteBuffer\nimport java.nio.charset.CharacterCodingException\nimport java.time.Instant\nimport java.time.format.DateTimeParseException\nimport java.nio.charset.StandardCharsets\nimport java.security.MessageDigest\nimport groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\ndef flowFile = session.get()\nif (flowFile == null) return   // 큐가 비었으면 이번 차례 끝\n\ndef sourceTypes = ['logs.raw.trail': 'cloudtrail', 'logs.raw.waf': 'aws_waf']   // 계산식이 같은 두 소스\ndef sourceType = sourceTypes[flowFile.getAttribute('kafka.topic')]\nif (sourceType == null) {\n    session.transfer(flowFile, REL_FAILURE)   // 모르는 토픽 -> 버리지 않고 failure로\n    return\n}\n\nbyte[] raw = session.read(flowFile).withCloseable { input -> input.bytes }   // 원본 바이트 전부\n\nString rawText\ntry {\n    rawText = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(raw)).toString()   // UTF-8 아니면 예외\n} catch (CharacterCodingException e) {\n    session.transfer(flowFile, REL_FAILURE)   // 글자로 못 읽음 -> raw에서 id를 다시 계산할 수 없게 되므로\n    return\n}\n\ndef record\ntry {\n    record = new JsonSlurper().parseText(rawText)   // JSON으로 읽어 봄\n} catch (Exception e) {\n    record = null\n}\nif (!(record instanceof Map)) {\n    session.transfer(flowFile, REL_FAILURE)   // JSON 객체가 아님 -> 감싸기 전에, 원본 그대로 failure로\n    return\n}\n\n\nif (sourceType == 'cloudtrail') {\n    def eventTime = record['eventTime']\n    def timeFailure = null\n\n    if (eventTime == null || (eventTime instanceof String && eventTime.isBlank())) {\n        timeFailure = 'MISSING_REQUIRED'\n    } else if (!(eventTime instanceof String)) {\n        timeFailure = 'INVALID_VALUE'\n    } else {\n        try {\n            // Jolt가 읽을 시각을 UTC로 맞춤\n            record['eventTime'] = Instant.parse(eventTime).toString()\n        } catch (DateTimeParseException ignored) {\n            timeFailure = 'INVALID_VALUE'\n        }\n    }\n\n    if (timeFailure != null) {\n        // 실패 사유를 FlowFile 속성에 기록하고 원본 그대로 실패 경로로 보냄\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', timeFailure)\n        session.transfer(flowFile, REL_FAILURE)\n        return\n    }\n}\n\ndef digest = MessageDigest.getInstance('SHA-256')\ndigest.update((sourceType + '\\n').getBytes(StandardCharsets.UTF_8))   // \"cloudtrail\" + 줄바꿈 먼저\ndigest.update(raw)                                                   // 원본은 바이트째\ndef eventId = digest.digest().encodeHex().toString()                 // 소문자 16진수 64자\n// userIdentity가 JSON 객체일 때만 accountId를 꺼냄\ndef identity = record['userIdentity']\ndef accountId = identity instanceof Map ? identity['accountId'] : null\n\n// ==~는 문자열 전체가 숫자 12자리와 일치하는지 검사함\ndef validAccountId = accountId instanceof String && (accountId ==~ /[0-9]{12}/)\ndef cloudAccount = validAccountId ? accountId : null\n\n// 우선순위대로 확인해서 첫 번째로 비어 있지 않은 문자열을 사용\ndef eventUser = null\nif (identity instanceof Map) {\n    for (String field : ['arn', 'invokedBy', 'userName', 'principalId', 'accountId']) {\n        def value = identity[field]\n        if (value instanceof String && !value.isBlank()) {\n            eventUser = value\n            break\n        }\n    }\n}\n\n// responseElements가 JSON 객체일 때만 콘솔 로그인 결과를 확인\ndef response = record['responseElements']\ndef consoleLoginFailed = response instanceof Map && response['ConsoleLogin'] == 'Failure'\n\n// errorCode 키가 있거나 콘솔 로그인에 실패하면 failure\ndef eventAction = (record.containsKey('errorCode') || consoleLoginFailed) ? 'failure' : 'success'\n\n// 값이 없는 칸도 자리를 유지하도록 '-'를 사용\ndef messageValue = { value ->\n    value instanceof String && !value.isBlank() ? value : '-'\n}\n\n// 오류 코드는 메시지의 결과 칸에만 붙임\ndef errorCode = record['errorCode']\ndef messageAction = eventAction\nif (eventAction == 'failure' && errorCode instanceof String && !errorCode.isBlank()) {\n    messageAction = eventAction + '(' + errorCode + ')'\n}\n\n// 원본 출발지 문자열을 그대로 사용해 네 칸을 한 줄로 합침\ndef eventMessage = [\n    messageValue(record['eventName']),\n    messageValue(eventUser),\n    messageValue(record['sourceIPAddress']),\n    messageAction\n].join(' · ')\n\n// 보안 그룹에 인바운드를 더한 기록에서 연 포트를 꺼냄\ndef openPorts = null\nif (sourceType == 'cloudtrail' && record['eventName'] == 'AuthorizeSecurityGroupIngress') {\n    def params = record['requestParameters']\n    def permissions = params instanceof Map ? params['ipPermissions'] : null\n    def items = permissions instanceof Map ? permissions['items'] : null\n\n // items가 비어 있으면 옛 호출 방식 -> requestParameters 바로 아래의 포트를 봄\n    def rules = items instanceof List && !items.isEmpty() ? items : [params]\n\n    // ICMP의 fromPort는 포트가 아니라 ICMP 유형 번호라서 건너뜀\n    def noPortProtocols = ['-1', 'icmp', 'icmpv6', '1', '58']\n    def ports = rules.findAll { rule ->\n        rule instanceof Map &&\n                !noPortProtocols.contains(rule['ipProtocol']?.toString()?.toLowerCase()) &&\n                rule['fromPort'] instanceof Integer\n    }.collect { rule -> rule['fromPort'] }.unique()    // 원본 순서를 지키고 같은 값은 한 번만\n\n    openPorts = ports.isEmpty() ? null : ports\n}\n\ndef wrapped = '{\"event_id\":' + JsonOutput.toJson(eventId) +\n        ',\"source_type\":' + JsonOutput.toJson(sourceType) +\n        ',\"raw\":' + JsonOutput.toJson(rawText) + \n        ',\"cloud_account\":' + JsonOutput.toJson(cloudAccount) +\n        ',\"user\":' + JsonOutput.toJson(eventUser) +\n        ',\"action\":' + JsonOutput.toJson(eventAction) +\n        ',\"message\":' + JsonOutput.toJson(eventMessage) +\n        ',\"dst_port\":' + JsonOutput.toJson(openPorts) +\n        ',\"record\":' + JsonOutput.toJson(record) + '}'   // 읽은 원본 -> 다음 Jolt가 여기서 필드를 꺼냄\nflowFile = session.write(flowFile, { output -> output.write(wrapped.getBytes(StandardCharsets.UTF_8)) } as OutputStreamCallback)\n\nflowFile = session.putAttribute(flowFile, 'source_type', sourceType)\nflowFile = session.putAttribute(flowFile, 'event_id', eventId)\nsession.transfer(flowFile, REL_SUCCESS)"
+      },
+      "propertyDescriptors" : {
+        "Script File" : {
+          "displayName" : "Script File",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script File",
+          "resourceDefinition" : {
+            "cardinality" : "SINGLE",
+            "resourceTypes" : [ "FILE" ]
+          },
+          "sensitive" : false
+        },
+        "Script Engine" : {
+          "displayName" : "Script Engine",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Engine",
+          "sensitive" : false
+        },
+        "Script Body" : {
+          "displayName" : "Script Body",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Body",
+          "sensitive" : false
+        },
+        "Module Directory" : {
+          "displayName" : "Module Directory",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Module Directory",
+          "resourceDefinition" : {
+            "cardinality" : "MULTIPLE",
+            "resourceTypes" : [ "DIRECTORY", "FILE" ]
+          },
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.script.ExecuteScript",
+      "yieldDuration" : "1 sec"
+    } ],
+    "remoteProcessGroups" : [ ],
+    "scheduledState" : "ENABLED",
+    "statelessFlowTimeout" : "1 min"
+  },
+  "flowEncodingVersion" : "1.0",
+  "latest" : false,
+  "parameterContexts" : {
+    "collect" : {
+      "componentType" : "PARAMETER_CONTEXT",
+      "description" : "환경마다 다른 값. 클라우드에서는 올리는 스크립트가 환경 변수 값으로 바꾼다",
+      "inheritedParameterContexts" : [ ],
+      "name" : "collect",
+      "parameters" : [ {
+        "description" : "",
+        "name" : "EVENT_SCHEMA_JSON",
+        "provided" : false,
+        "sensitive" : false,
+        "value" : "{ \"fields\": {\n    \"event_id\":      {\"type\": \"string\", \"required\": true},\n    \"@timestamp\":    {\"type\": \"string\", \"required\": true, \"format\": \"date-time\"},\n    \"event_count\":   {\"type\": \"integer\", \"required\": true, \"min\": 1, \"max\": 1},\n    \"ingested_at\":   {\"type\": \"string\", \"required\": true, \"format\": \"date-time\"},\n    \"source_type\":   {\"type\": \"string\", \"required\": true, \"enum\": [\"cloudtrail\", \"aws_waf\", \"web\"]},\n    \"host\":          {\"type\": \"string\", \"required\": true},\n    \"action\":        {\"type\": \"string\", \"enum\": [\"allow\", \"deny\", \"success\", \"failure\"]},\n    \"event_name\":    {\"type\": \"string\"},\n    \"http_method\":   {\"type\": \"string\"},\n    \"url_path\":      {\"type\": \"string\"},\n    \"url_query\":     {\"type\": \"string\"},\n    \"user_agent\":    {\"type\": \"string\"},\n    \"http_headers\":  {\"type\": \"string\"},\n    \"rule_labels\":   {\"type\": \"array\"},\n    \"src_ip\":        {\"type\": \"string\"},\n    \"dst_ip\":        {\"type\": \"string\", \"format\": \"ip\"},\n    \"dst_port\":      {\"type\": \"array\"},\n    \"user\":          {\"type\": \"string\"},\n    \"user_type\":     {\"type\": \"string\"},\n    \"cloud_account\": {\"type\": \"string\"},\n    \"cloud_region\":  {\"type\": \"string\"},\n    \"src_country\":   {\"type\": \"string\"},\n    \"asset_name\":    {\"type\": \"string\"},\n    \"asset_criticality\": {\"type\": \"string\", \"enum\": [\"high\", \"medium\", \"low\"]},\n    \"message\":       {\"type\": \"string\", \"required\": true},\n    \"raw\":           {\"type\": \"string\", \"required\": true} },\n  \"additional\": false }\n"
+      }, {
+        "name" : "KAFKA_BOOTSTRAP_SERVERS",
+        "provided" : false,
+        "sensitive" : false,
+        "value" : "kafka:29092"
+      }, {
+        "name" : "KAFKA_SECURITY_PROTOCOL",
+        "provided" : false,
+        "sensitive" : false,
+        "value" : "PLAINTEXT"
+      } ]
+    }
+  },
+  "parameterProviders" : { },
+  "snapshotMetadata" : {
+    "author" : "admin",
+    "flowIdentifier" : "normalize",
+    "timestamp" : 1798180165966
+  }
+}

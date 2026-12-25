@@ -1,0 +1,23 @@
+# 수집 에이전트 설정 - 개발(로컬)용
+env = "local"    # local | cloud -> local이면 LocalStack 주소만 허용
+checkpoint_path = "checkpoint.json"    # 체크포인트 파일 위치
+
+[kafka]
+bootstrap_servers = "localhost:9092"
+batch_max_bytes = 1048576    # collect_batch_max_bytes 값
+
+# 클라우드에서만 사용, 없으면 평문
+# ca_path = "/etc/collector-agent/ca.pem"
+
+[aws]
+region = "ap-northeast-2"    # 서울
+
+# LocalStack 주소, env = "cloud" 일 때는 사용 x
+endpoint_url = "http://localhost:4566"
+
+# 로그 소스
+[[sources]]
+name = "cloudtrail"
+log_group = "soc-cloudtrail"
+topic = "logs.raw.trail"
+
