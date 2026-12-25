@@ -188,7 +188,7 @@ class EnrichTest {
         assertNull(event.get("asset_name"));
         assertNull(event.get("asset_criticality"));
 
-        // DB에 물은 기록이 하나도 없음
+        // DB를 조회한 기록이 하나도 없음
         assertEquals(List.of(), db.queries);
     }
 }
