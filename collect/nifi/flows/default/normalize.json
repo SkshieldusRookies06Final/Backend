@@ -638,6 +638,55 @@
         "type" : "org.apache.nifi.distributed.cache.client.AtomicDistributedMapCacheClient"
       } ],
       "groupIdentifier" : "flow-contents-group",
+      "identifier" : "98371a18-2d6e-3c7a-b3e6-57349bec830e",
+      "name" : "Blocklist cache",
+      "properties" : {
+        "Redis Connection Pool" : "ce7b14ef-0af7-30e3-8a86-6d7ba306d063",
+        "TTL" : "10 secs"
+      },
+      "propertyDescriptors" : {
+        "Redis Connection Pool" : {
+          "displayName" : "Redis Connection Pool",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Redis Connection Pool",
+          "sensitive" : false
+        },
+        "TTL" : {
+          "displayName" : "TTL",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "TTL",
+          "sensitive" : false
+        }
+      },
+      "scheduledState" : "DISABLED",
+      "type" : "org.apache.nifi.redis.service.RedisDistributedMapCacheClientService"
+    }, {
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-redis-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "",
+      "componentType" : "CONTROLLER_SERVICE",
+      "controllerServiceApis" : [ {
+        "bundle" : {
+          "artifact" : "nifi-standard-services-api-nar",
+          "group" : "org.apache.nifi",
+          "version" : "2.13.0"
+        },
+        "type" : "org.apache.nifi.distributed.cache.client.DistributedMapCacheClient"
+      }, {
+        "bundle" : {
+          "artifact" : "nifi-standard-services-api-nar",
+          "group" : "org.apache.nifi",
+          "version" : "2.13.0"
+        },
+        "type" : "org.apache.nifi.distributed.cache.client.AtomicDistributedMapCacheClient"
+      } ],
+      "groupIdentifier" : "flow-contents-group",
       "identifier" : "c5334d9c-247c-384f-aa8a-48a8bb836e3c",
       "name" : "GeoIP cache",
       "properties" : {
@@ -2139,8 +2188,9 @@
         "y" : 472.0
       },
       "properties" : {
+        "CTL.blockCache" : "98371a18-2d6e-3c7a-b3e6-57349bec830e",
         "CTL.db" : "80468339-c8d0-304a-8d50-ab8b896b11c5",
-        "Script Body" : "import groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport groovy.sql.Sql\nimport java.nio.charset.StandardCharsets\nimport org.apache.nifi.distributed.cache.client.Deserializer\nimport org.apache.nifi.distributed.cache.client.Serializer\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// Jolt가 필드를 옮겨 놓은 이벤트를 읽음\ndef event = session.read(flowFile).withCloseable { input ->\n    new JsonSlurper().parse(input, StandardCharsets.UTF_8.name())\n}\n\n// Redis에는 글자를 UTF-8 바이트로 바꿔 넣고, 읽을 때 되돌림\ndef toBytes = { text, output ->\n    output.write(text.getBytes(StandardCharsets.UTF_8))\n} as Serializer<String>\n\ndef toText = { bytes ->\n    // 캐시에 키가 없으면 null\n    bytes ? new String(bytes, StandardCharsets.UTF_8) : null\n} as Deserializer<String>\n\n// 캐시에서 먼저 찾고, 없으면 PostgreSQL에서 찾아 캐시에 넣음\ndef lookup = { cache, key, sql, value ->\n    def cached = cache.get(key, toBytes, toText)\n    if (cached != null) return new JsonSlurper().parseText(cached).row\n\n    def row = CTL.db.getConnection().withCloseable { connection ->\n        new Sql(connection).firstRow(sql, [value])\n    }\n\n    // 찾지 못한 결과도 {\"row\":null}로 넣어 다시 묻지 않게 함\n    cache.put(key, JsonOutput.toJson([row: row]), toBytes, toBytes)\n    row\n}\n\n// host와 정확히 같은 자산의 이름과 중요도를 붙임\ndef asset = lookup(CTL.assetCache, 'enrich:asset:' + event.host, '''\n    SELECT asset_name, asset_criticality\n    FROM enrich.assets\n    WHERE host_value = ?\n''', event.host)\nevent.asset_name = asset?.asset_name\nevent.asset_criticality = asset?.asset_criticality\n\n// GeoIP 테이블에는 IPv4 대역만 있어 IPv4일 때만 국가를 찾음\ndef octet = /(25[0-5]|2[0-4]\\d|1?\\d?\\d)/    // 0~255\ndef ipv4 = /$octet(\\.$octet){3}/\ndef srcIp = event.src_ip\ndef country = null\nif (srcIp instanceof String && srcIp ==~ ipv4) {\n    country = lookup(CTL.geoCache, 'enrich:geo:' + srcIp, '''\n        SELECT country_code\n        FROM enrich.geoip\n        WHERE network >>= ?::inet\n    ''', srcIp)\n}\nevent.src_country = country?.country_code\n\nbyte[] content = JsonOutput.toJson(event)\n        .getBytes(StandardCharsets.UTF_8)\nflowFile = session.write(flowFile, { output ->\n    output.write(content)\n} as OutputStreamCallback)\nsession.transfer(flowFile, REL_SUCCESS)",
+        "Script Body" : "import groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport groovy.sql.Sql\nimport java.nio.charset.StandardCharsets\nimport org.apache.nifi.distributed.cache.client.Deserializer\nimport org.apache.nifi.distributed.cache.client.Serializer\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// Jolt가 필드를 옮겨 놓은 이벤트를 읽음\ndef event = session.read(flowFile).withCloseable { input ->\n    new JsonSlurper().parse(input, StandardCharsets.UTF_8.name())\n}\n\n// Redis에는 글자를 UTF-8 바이트로 바꿔 넣고, 읽을 때 되돌림\ndef toBytes = { text, output ->\n    output.write(text.getBytes(StandardCharsets.UTF_8))\n} as Serializer<String>\n\ndef toText = { bytes ->\n    // 캐시에 키가 없으면 null\n    bytes ? new String(bytes, StandardCharsets.UTF_8) : null\n} as Deserializer<String>\n\n// 캐시에서 먼저 찾고, 없으면 PostgreSQL에서 찾아 캐시에 넣음\ndef lookup = { cache, key, sql, value ->\n    def cached = cache.get(key, toBytes, toText)\n    if (cached != null) return new JsonSlurper().parseText(cached).row\n\n    def row = CTL.db.getConnection().withCloseable { connection ->\n        new Sql(connection).firstRow(sql, [value])\n    }\n\n    // 찾지 못한 결과도 {\"row\":null}로 넣어 다시 묻지 않게 함\n    cache.put(key, JsonOutput.toJson([row: row]), toBytes, toBytes)\n    row\n}\n\n// host와 정확히 같은 자산의 이름과 중요도를 붙임\ndef asset = lookup(CTL.assetCache, 'enrich:asset:' + event.host, '''\n    SELECT asset_name, asset_criticality\n    FROM enrich.assets\n    WHERE host_value = ?\n''', event.host)\nevent.asset_name = asset?.asset_name\nevent.asset_criticality = asset?.asset_criticality\n\n// GeoIP 테이블에는 IPv4 대역만 있어 IPv4일 때만 국가를 찾음\ndef octet = /(25[0-5]|2[0-4]\\d|1?\\d?\\d)/    // 0~255\ndef ipv4 = /$octet(\\.$octet){3}/\ndef srcIp = event.src_ip\ndef country = null\nif (srcIp instanceof String && srcIp ==~ ipv4) {\n    country = lookup(CTL.geoCache, 'enrich:geo:' + srcIp, '''\n        SELECT country_code\n        FROM enrich.geoip\n        WHERE network >>= ?::inet\n    ''', srcIp)\n}\nevent.src_country = country?.country_code\n\n// AWS WAF가 막은 요청은 출발지가 차단 IP 목록에 있는지도 찾음\ndef ipv6 = /[0-9a-fA-F:]+:[0-9a-fA-F:.]*/\ndef isIp = srcIp instanceof String &&\n        (srcIp ==~ ipv4 || srcIp ==~ ipv6)\nif (event.source_type == 'aws_waf' &&\n        event.action == 'deny' && isIp) {\n    // 차단이 끝난 행도 남아 있어 끝나는 시각을 같이 확인\n    def blocked = lookup(CTL.blockCache,\n            'enrich:block:' + srcIp, '''\n        SELECT ip::text\n        FROM alert.blocked_ips\n        WHERE ip = ?::inet AND ends_at > now()\n        LIMIT 1\n    ''', srcIp)\n\n    // AWS WAF가 붙인 표시는 그대로 두고 뒤에 더함\n    if (blocked != null) {\n        event.rule_labels =\n                (event.rule_labels ?: []) + 'soc:blocklist'\n    }\n}\n\nbyte[] content = JsonOutput.toJson(event)\n        .getBytes(StandardCharsets.UTF_8)\nflowFile = session.write(flowFile, { output ->\n    output.write(content)\n} as OutputStreamCallback)\nsession.transfer(flowFile, REL_SUCCESS)",
         "Failure Strategy" : "rollback",
         "CTL.assetCache" : "c7e8e7c1-b6f5-328a-af1f-374bd557fb1c",
         "CTL.geoCache" : "c5334d9c-247c-384f-aa8a-48a8bb836e3c"
@@ -2155,6 +2205,13 @@
             "cardinality" : "SINGLE",
             "resourceTypes" : [ "FILE" ]
           },
+          "sensitive" : false
+        },
+        "CTL.blockCache" : {
+          "displayName" : "CTL.blockCache",
+          "dynamic" : true,
+          "identifiesControllerService" : true,
+          "name" : "CTL.blockCache",
           "sensitive" : false
         },
         "Additional Classpath" : {
@@ -2262,6 +2319,6 @@
   "snapshotMetadata" : {
     "author" : "admin",
     "flowIdentifier" : "normalize",
-    "timestamp" : 1798189250788
+    "timestamp" : 1798190649595
   }
 }
