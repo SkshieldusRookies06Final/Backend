@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 // 정규화 이벤트에 자산 · 국가 · 차단 IP 표시가 붙는지 확인
 class EnrichTest {
     private final FakeDatabase db = new FakeDatabase();
+    private final FakeCache assetCache = new FakeCache();
     private final FakeCache blockCache = new FakeCache();
     private TestRunner runner;
 
@@ -40,7 +41,7 @@ class EnrichTest {
 
         // Enrich가 쓰는 서비스 네 개를 가짜로 연결
         addService("db", db);
-        addService("assetCache", new FakeCache());
+        addService("assetCache", assetCache);
         addService("geoCache", new FakeCache());
         addService("blockCache", blockCache);
 
@@ -153,5 +154,41 @@ class EnrichTest {
 
         // 차단 목록에서 찾아본 IP는 첫 번째 경우의 10.0.0.5뿐
         assertEquals(Set.of("enrich:block:10.0.0.5"), blockCache.values.keySet());
+    }
+
+    // PostgreSQL이 꺼지면 값을 비우고, 다시 켜지면 붙이는지 확인
+    @Test
+    void leavesFieldsBlankWhileDatabaseIsDown() {
+        // AWS WAF가 이미 붙여 둔 표시
+        String sqli = "awswaf:managed:aws:sql-database:SQLi";
+
+        // 꺼져 있을 때: 세 필드는 비고, 원래 표시만 남음
+        db.down = true;
+        Map<?, ?> failed = enrich("aws_waf", "deny", "8.8.8.8", List.of(sqli));
+        assertNull(failed.get("asset_name"));
+        assertNull(failed.get("asset_criticality"));
+        assertNull(failed.get("src_country"));
+        assertEquals(List.of(sqli), failed.get("rule_labels"));
+
+        // 다시 켜졌을 때: 세 필드와 차단 IP 표시가 모두 붙음
+        db.down = false;
+        Map<?, ?> recovered = enrich("aws_waf", "deny", "8.8.8.8", List.of(sqli));
+        assertEquals("IAM", recovered.get("asset_name"));
+        assertEquals("high", recovered.get("asset_criticality"));
+        assertEquals("US", recovered.get("src_country"));
+        assertEquals(List.of(sqli, "soc:blocklist"), recovered.get("rule_labels"));
+    }
+
+    // 캐시(Redis)가 꺼지면 DB에서 찾지 않고 바로 값을 비우는지 확인
+    @Test
+    void skipsDatabaseWhileCacheIsDown() {
+        assetCache.down = true;
+        Map<?, ?> event = enrich("cloudtrail", "allow", "ec2.amazonaws.com", null);
+
+        assertNull(event.get("asset_name"));
+        assertNull(event.get("asset_criticality"));
+
+        // DB에 물은 기록이 하나도 없음
+        assertEquals(List.of(), db.queries);
     }
 }

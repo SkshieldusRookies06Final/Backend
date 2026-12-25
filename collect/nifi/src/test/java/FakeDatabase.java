@@ -1,5 +1,6 @@
 import org.apache.nifi.controller.AbstractControllerService;
 import org.apache.nifi.dbcp.DBCPService;
+import org.apache.nifi.processor.exception.ProcessException;
 
 import javax.sql.rowset.CachedRowSet;
 import javax.sql.rowset.RowSetMetaDataImpl;
@@ -19,6 +20,7 @@ import java.util.Map;
 class FakeDatabase extends AbstractControllerService implements DBCPService {
     private final Map<String, Map<String, String>> rows = new HashMap<>();
     final List<String> queries = new ArrayList<>();    // 조회한 기록
+    boolean down;    // true면 PostgreSQL이 꺼진 것처럼 오류를 냄
 
     // 테이블에서 value로 찾으면 row가 나오게 함
     void addRow(String table, String value, Map<String, String> row) {
@@ -28,6 +30,8 @@ class FakeDatabase extends AbstractControllerService implements DBCPService {
     // Enrich가 연결을 달라고 하면 가짜 연결 제공
     @Override
     public Connection getConnection() {
+        if (down) throw new ProcessException("PostgreSQL이 꺼짐");
+        
         return fake(Connection.class, (proxy, method, args) -> {
             if (method.getName().equals("prepareStatement")) {
                 return statement((String) args[0]);
