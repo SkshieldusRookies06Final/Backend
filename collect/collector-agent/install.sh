@@ -18,7 +18,13 @@ CONF_DIR=/etc/collector-agent
 SERVICE=collector-agent
 
 # 1. Python 3.12와 전용 계정
-dnf install -y python3.12
+export DEBIAN_FRONTEND=noninteractive    # 입력 창 없이 설치
+apt-get update
+apt-get install -y software-properties-common
+add-apt-repository -y ppa:deadsnakes/ppa
+apt-get update
+apt-get install -y python3.12 python3.12-venv
+
 if ! id "$SERVICE" >/dev/null 2>&1; then
     useradd --system --shell /sbin/nologin "$SERVICE"
 fi
