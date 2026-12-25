@@ -19,9 +19,9 @@
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
-        "id" : "b4abf90d-3946-3949-b863-00a7105047a6",
-        "name" : "Funnel",
-        "type" : "FUNNEL"
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
       "groupIdentifier" : "flow-contents-group",
@@ -79,9 +79,9 @@
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
-        "id" : "e98ffe44-3453-30c5-990e-3993f9ba09e9",
-        "name" : "Funnel",
-        "type" : "FUNNEL"
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
       "groupIdentifier" : "flow-contents-group",
@@ -109,9 +109,9 @@
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
-        "id" : "7de3ba71-b2f5-4d25-a17c-67f8066b9aec",
-        "name" : "Funnel",
-        "type" : "FUNNEL"
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
       "groupIdentifier" : "flow-contents-group",
@@ -200,6 +200,42 @@
     }, {
       "backPressureDataSizeThreshold" : "1 GB",
       "backPressureObjectThreshold" : 10000,
+      "bends" : [ {
+        "x" : 1694.655517578125,
+        "y" : 703.0147552490234
+      }, {
+        "x" : 1694.655517578125,
+        "y" : 753.0147552490234
+      } ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+        "name" : "Publish DLQ",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "4881fc4c-765f-3f40-a8e0-98499f7539f7",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "retry to publish DLQ",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+        "name" : "Publish DLQ",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 16
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
       "bends" : [ ],
       "componentType" : "CONNECTION",
       "destination" : {
@@ -230,14 +266,50 @@
     }, {
       "backPressureDataSizeThreshold" : "1 GB",
       "backPressureObjectThreshold" : 10000,
+      "bends" : [ {
+        "x" : 1693.0,
+        "y" : 207.0
+      }, {
+        "x" : 1693.0,
+        "y" : 257.0
+      } ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "6311e069-1dbf-34c3-9d70-2182b087c952",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "retry to build DLQ message",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 15
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
       "bends" : [ ],
       "componentType" : "CONNECTION",
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
-        "id" : "9f80def1-3081-385a-8b50-07844162595b",
-        "name" : "Funnel",
-        "type" : "FUNNEL"
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
       "groupIdentifier" : "flow-contents-group",
@@ -257,6 +329,36 @@
         "type" : "PROCESSOR"
       },
       "zIndex" : 8
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+        "name" : "Publish DLQ",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "da862249-8517-33f3-9ef2-5cf4ab8871a5",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "DLQ message",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 14
     }, {
       "backPressureDataSizeThreshold" : "1 GB",
       "backPressureObjectThreshold" : 10000,
@@ -474,39 +576,7 @@
     "externalControllerServiceReferences" : { },
     "flowFileConcurrency" : "UNBOUNDED",
     "flowFileOutboundPolicy" : "STREAM_WHEN_AVAILABLE",
-    "funnels" : [ {
-      "componentType" : "FUNNEL",
-      "groupIdentifier" : "flow-contents-group",
-      "identifier" : "7de3ba71-b2f5-4d25-a17c-67f8066b9aec",
-      "position" : {
-        "x" : 1152.0,
-        "y" : 512.0
-      }
-    }, {
-      "componentType" : "FUNNEL",
-      "groupIdentifier" : "flow-contents-group",
-      "identifier" : "9f80def1-3081-385a-8b50-07844162595b",
-      "position" : {
-        "x" : 1152.0,
-        "y" : 112.0
-      }
-    }, {
-      "componentType" : "FUNNEL",
-      "groupIdentifier" : "flow-contents-group",
-      "identifier" : "b4abf90d-3946-3949-b863-00a7105047a6",
-      "position" : {
-        "x" : 1152.0,
-        "y" : 312.0
-      }
-    }, {
-      "componentType" : "FUNNEL",
-      "groupIdentifier" : "flow-contents-group",
-      "identifier" : "e98ffe44-3453-30c5-990e-3993f9ba09e9",
-      "position" : {
-        "x" : 1152.0,
-        "y" : -88.0
-      }
-    } ],
+    "funnels" : [ ],
     "identifier" : "flow-contents-group",
     "inputPorts" : [ ],
     "labels" : [ ],
@@ -810,6 +880,79 @@
       "schedulingStrategy" : "TIMER_DRIVEN",
       "style" : { },
       "type" : "org.apache.nifi.processors.standard.EvaluateJsonPath",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-scripting-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "Build DLQ message",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 1216.0,
+        "y" : 168.0
+      },
+      "properties" : {
+        "Script Engine" : "Groovy",
+        "Script Body" : "import groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport java.nio.charset.StandardCharsets\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\n// 정규화에 실패한 로그만 들어옴\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// 본문을 글자로 읽음. UTF-8이 아닌 바이트는 대체 문자로 바뀜\nString body = session.read(flowFile).withCloseable { input ->\n    new String(input.bytes, StandardCharsets.UTF_8)\n}\n\n// event_id는 첫 ExecuteScript가 성공할 때 붙음\n// true: 그 뒤 단계에서 실패, false: 첫 ExecuteScript에서 실패\ndef passedFirstStep = flowFile.getAttribute('event_id') != null\n\n// 원본 꺼내기\ndef original\nif (passedFirstStep) {\n    // 본문이 정규화 필드로 바뀌었으므로 raw에서 꺼냄\n    original = new JsonSlurper().parseText(body)['raw']\n} else {\n    // 본문이 받은 원본 그대로임\n    original = body\n}\n\n// 사유 정하기. 앞 단계가 적어 둔 사유가 있으면 그대로 씀\ndef reason = flowFile.getAttribute('normalize.failure.reason')\nif (reason == null) {\n    // 첫 단계를 통과했으면 값이 잘못된 것, 아니면 원본을 읽지 못한 것\n    reason = passedFirstStep ? 'INVALID_VALUE' : 'PARSE_ERROR'\n}\n\n// 메시지 키로 쓸 로그 소스는 읽은 토픽으로 정함\ndef sourceTypes = [\n    'logs.raw.trail': 'cloudtrail',\n    'logs.raw.waf': 'aws_waf'\n]\ndef sourceType = sourceTypes[flowFile.getAttribute('kafka.topic')]\n\n// DLQ 메시지에는 세 가지 필드가 존재\ndef message = JsonOutput.toJson(\n    [stage: 'normalize', reason: reason, original: original]\n)\nflowFile = session.write(flowFile, { output ->\n    output.write(message.getBytes(StandardCharsets.UTF_8))\n} as OutputStreamCallback)\nflowFile = session.putAttribute(flowFile, 'source_type', sourceType)\n\n// 원본 내용은 로그에 남기지 않고 사유와 위치만 남김\nlog.error('정규화 실패 -> DLQ: reason={}, topic={}, offset={}', [\n    reason,\n    flowFile.getAttribute('kafka.topic'),\n    flowFile.getAttribute('kafka.offset')\n] as Object[])\n\nsession.transfer(flowFile, REL_SUCCESS)"
+      },
+      "propertyDescriptors" : {
+        "Script File" : {
+          "displayName" : "Script File",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script File",
+          "resourceDefinition" : {
+            "cardinality" : "SINGLE",
+            "resourceTypes" : [ "FILE" ]
+          },
+          "sensitive" : false
+        },
+        "Script Engine" : {
+          "displayName" : "Script Engine",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Engine",
+          "sensitive" : false
+        },
+        "Script Body" : {
+          "displayName" : "Script Body",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Body",
+          "sensitive" : false
+        },
+        "Module Directory" : {
+          "displayName" : "Module Directory",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Module Directory",
+          "resourceDefinition" : {
+            "cardinality" : "MULTIPLE",
+            "resourceTypes" : [ "DIRECTORY", "FILE" ]
+          },
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.script.ExecuteScript",
       "yieldDuration" : "1 sec"
     }, {
       "autoTerminatedRelationships" : [ "success" ],
@@ -1211,6 +1354,201 @@
       "type" : "org.apache.nifi.kafka.processors.ConsumeKafka",
       "yieldDuration" : "1 sec"
     }, {
+      "autoTerminatedRelationships" : [ "success" ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-kafka-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "Publish DLQ",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 1216.0,
+        "y" : 664.0
+      },
+      "properties" : {
+        "compression.type" : "none",
+        "acks" : "all",
+        "Kafka Key Attribute Encoding" : "utf-8",
+        "Record Metadata Strategy" : "FROM_PROPERTIES",
+        "Header Encoding" : "UTF-8",
+        "max.request.size" : "1 MB",
+        "Topic Name" : "logs.dlq.pre-normalize",
+        "Kafka Key" : "${source_type}",
+        "Kafka Connection Service" : "ec290593-9826-30f9-b765-c231c282eb23",
+        "Publish Strategy" : "USE_VALUE",
+        "Failure Strategy" : "Route to Failure",
+        "partitioner.class" : "org.apache.kafka.clients.producer.internals.DefaultPartitioner",
+        "Transactions Enabled" : "false"
+      },
+      "propertyDescriptors" : {
+        "compression.type" : {
+          "displayName" : "Compression Type",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "compression.type",
+          "sensitive" : false
+        },
+        "acks" : {
+          "displayName" : "Delivery Guarantee",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "acks",
+          "sensitive" : false
+        },
+        "Message Demarcator" : {
+          "displayName" : "Message Demarcator",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Message Demarcator",
+          "sensitive" : false
+        },
+        "Kafka Key Attribute Encoding" : {
+          "displayName" : "Kafka Key Attribute Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Kafka Key Attribute Encoding",
+          "sensitive" : false
+        },
+        "Record Reader" : {
+          "displayName" : "Record Reader",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Reader",
+          "sensitive" : false
+        },
+        "Record Metadata Strategy" : {
+          "displayName" : "Record Metadata Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Record Metadata Strategy",
+          "sensitive" : false
+        },
+        "Transactional ID Prefix" : {
+          "displayName" : "Transactional ID Prefix",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Transactional ID Prefix",
+          "sensitive" : false
+        },
+        "Header Encoding" : {
+          "displayName" : "Header Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Encoding",
+          "sensitive" : false
+        },
+        "max.request.size" : {
+          "displayName" : "Max Request Size",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "max.request.size",
+          "sensitive" : false
+        },
+        "Topic Name" : {
+          "displayName" : "Topic Name",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Topic Name",
+          "sensitive" : false
+        },
+        "Kafka Key" : {
+          "displayName" : "Kafka Key",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Kafka Key",
+          "sensitive" : false
+        },
+        "partition" : {
+          "displayName" : "Partition",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "partition",
+          "sensitive" : false
+        },
+        "Kafka Connection Service" : {
+          "displayName" : "Kafka Connection Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Kafka Connection Service",
+          "sensitive" : false
+        },
+        "Publish Strategy" : {
+          "displayName" : "Publish Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Publish Strategy",
+          "sensitive" : false
+        },
+        "Record Key Writer" : {
+          "displayName" : "Record Key Writer",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Key Writer",
+          "sensitive" : false
+        },
+        "Failure Strategy" : {
+          "displayName" : "Failure Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Failure Strategy",
+          "sensitive" : false
+        },
+        "partitioner.class" : {
+          "displayName" : "Partitioner Class",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "partitioner.class",
+          "sensitive" : false
+        },
+        "Record Writer" : {
+          "displayName" : "Record Writer",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Writer",
+          "sensitive" : false
+        },
+        "Transactions Enabled" : {
+          "displayName" : "Transactions Enabled",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Transactions Enabled",
+          "sensitive" : false
+        },
+        "Message Key Field" : {
+          "displayName" : "Message Key Field",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Message Key Field",
+          "sensitive" : false
+        },
+        "FlowFile Attribute Header Pattern" : {
+          "displayName" : "FlowFile Attribute Header Pattern",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "FlowFile Attribute Header Pattern",
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.kafka.processors.PublishKafka",
+      "yieldDuration" : "1 sec"
+    }, {
       "autoTerminatedRelationships" : [ ],
       "backoffMechanism" : "PENALIZE_FLOWFILE",
       "bulletinLevel" : "WARN",
@@ -1319,6 +1657,6 @@
   "snapshotMetadata" : {
     "author" : "admin",
     "flowIdentifier" : "normalize",
-    "timestamp" : 1797666304316
+    "timestamp" : 1798180165966
   }
 }
