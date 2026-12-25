@@ -1,4 +1,5 @@
 import subprocess
+import time
 
 # 로컬 컨테이너 이름
 POSTGRES = "postgres"
@@ -45,3 +46,23 @@ def clear_enrich_cache(host, ip):
         f"enrich:geo:{ip}",
         f"enrich:block:{ip}",
     )
+
+# PostgreSQL 컨테이너를 끔
+def stop_postgres():
+    subprocess.run(
+        ["docker", "stop", POSTGRES],
+        check=True, capture_output=True,
+    )
+
+# PostgreSQL 컨테이너를 켜고 접속을 받을 때까지 기다림
+def start_postgres():
+    subprocess.run(
+        ["docker", "start", POSTGRES],
+        check=True, capture_output=True,
+    )
+    run_in(
+        POSTGRES, "timeout", "30", "sh", "-c",
+        "until pg_isready -U zerolog; do sleep 1; done",
+    )
+    # NiFi는 찾지 못한 주소를 10초 동안 기억함
+    time.sleep(10)
