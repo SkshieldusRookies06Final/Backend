@@ -303,3 +303,15 @@ def test_collect_missing_required_goes_to_dlq():
 
     raws = [json.dumps(log).encode("utf-8") for log in (no_time, no_source, records)]
     check_all_go_to_dlq(run_id, raws, "MISSING_REQUIRED")
+
+# 시각 형식이 틀린 로그가 INVALID_VALUE로 DLQ에 가는지 확인
+def test_collect_invalid_value_goes_to_dlq():
+    run_id = uuid4().hex
+    normal = json.loads(make_raw_log(run_id, "192.0.2.10"))
+
+    # 시각이 아닌 글자와, 날짜만 있는 값
+    times = ["not-a-time", "2026-12-17"]
+
+    # 정상 로그에서 eventTime만 바꿈
+    raws = [json.dumps({**normal, "eventTime": value}).encode("utf-8") for value in times]
+    check_all_go_to_dlq(run_id, raws, "INVALID_VALUE")
