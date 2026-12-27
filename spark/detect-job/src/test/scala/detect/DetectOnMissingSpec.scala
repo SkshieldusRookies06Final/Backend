@@ -1,6 +1,6 @@
 package detect
 
-import detect.alarm.AlarmSink
+import detect.alarm.OpsAlarmSink
 import detect.job.DetectJob
 import detect.loader.{RuleLoader, RuleRefresher, RuleRowSource}
 import detect.matcher.MinimalMatcher
@@ -146,7 +146,7 @@ final class DetectOnMissingSpec extends AnyFlatSpec with Matchers with BeforeAnd
 
   "G06a-T-003 [수용 기준]" should "test_detect_on_missing_skip — 조건 필드가 없는 이벤트 1건 · on_missing skip → 알림 0건 · DLQ 0건" in {
     implicit val encoder = Encoders.STRING
-    val loader      = new RuleLoader(new FixedRules(Vector(row("R-002", Some("skip")))), new AlarmSink.TestLog)
+    val loader      = new RuleLoader(new FixedRules(Vector(row("R-002", Some("skip")))), new OpsAlarmSink.TestLog)
     val broadcaster = new RuleBroadcaster(spark)
     val alerts      = mutable.ArrayBuffer.empty[String]
     val dlq         = mutable.ArrayBuffer.empty[String]

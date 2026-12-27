@@ -1,33 +1,24 @@
 package detect.loader
-import detect.alarm.AlarmSink
+import detect.alarm.OpsAlarmSink
 import detect.model.RuleSet
 import detect.rule.{RuleHashing, RuleSetBuilder}
 
 import java.sql.SQLException
 import java.time.Instant
-import java.util.concurrent.atomic.AtomicLong
 
 import scala.util.control.NonFatal
 
-final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = AlarmSink.OperationLog) {
+
+final class RuleLoader(val rowSource: RuleRowSource, val alarms: OpsAlarmSink = OpsAlarmSink.OperationLog) {
 
   @volatile private var active: Option[RuleSet]        = None    // 지금 쓰고 있는 규칙셋 — 불통일 때 여기 있는 것으로 계속한다
   @volatile private var lastSignature: Option[String]  = None    // 직전에 읽은 서명 — 이번 서명과 비교해 "바뀌었나"를 판단
   @volatile private var inOutage: Boolean              = false   // 지금 불통 구간 안인지(경보를 구간마다 한 번만 내려고)
   @volatile private var lastCause: Option[String]      = None    // 불통 구간에서 마지막으로 본 원인(바뀌면 로그 한 줄)
 
-  // 통계는 여러 스레드가 함께 읽을 수 있어 원자값으로 센다(세는 동안 값이 어긋나지 않게)
-  private val reloadCount          = new AtomicLong(0L)
-  private val signatureChangeCount = new AtomicLong(0L)
-  private val unreachableCount     = new AtomicLong(0L)
-
   def current: Option[RuleSet] = active
 
-  def stats: LoaderStats =
-    LoaderStats(reloadCount.get(), signatureChangeCount.get(), unreachableCount.get())
-
   def refresh(): RefreshResult = {
-    reloadCount.incrementAndGet()
     try {
       val rows      = rowSource.readRows()                                     // DB(또는 테스트용 메모리)에서 행 전체를 읽는다
       val signature = RuleHashing.signatureOf(rows)                            // 파싱하기 전에 서명부터 만든다
@@ -41,11 +32,10 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
       if (inOutage) {
         inOutage = false
         lastCause = None
-        AlarmSink.logger.warn(s"규칙 DB에 다시 닿았다 — 서명 ${fresh.signature}")
+        OpsAlarmSink.logger.warn(s"규칙 DB에 다시 닿았다 — 서명 ${fresh.signature}")
       }
       lastSignature = Some(fresh.signature)
       active = Some(fresh)
-      if (changed) signatureChangeCount.incrementAndGet()
       RefreshResult.Loaded(fresh, changed)
     } catch {
       case NonFatal(error) =>
@@ -53,14 +43,13 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
         if (!inOutage) {
           inOutage = true
           lastCause = Some(cause)
-          unreachableCount.incrementAndGet()
           alarms.alarm(
             RuleLoader.UnreachableAlarm,
             s"규칙 DB에 닿지 못했다(${rowSource.describe}): ${RuleLoader.describeCause(error)}"
           )
         } else if (!lastCause.contains(cause)) {
           lastCause = Some(cause)
-          AlarmSink.logger.warn(s"규칙 DB 불통 원인이 바뀌었다(${rowSource.describe}): ${RuleLoader.describeCause(error)}")
+          OpsAlarmSink.logger.warn(s"규칙 DB 불통 원인이 바뀌었다(${rowSource.describe}): ${RuleLoader.describeCause(error)}")
         }
         active match {
           case Some(last) =>
@@ -101,8 +90,8 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: AlarmSink = Ala
 object RuleLoader {
   val UnreachableAlarm: String = "detect_rules_db_unreachable"
 
-  /**
-   * 경보 문구에 실을 원인 요약 — 예외 종류를 늘 적고, SQL 예외면 `SQLState`까지 붙인다.
+  /** 경보 문구에 실을 원인 요약
+   * 예외 종류를 늘 적고, SQL 예외면 `SQLState`까지 붙인다.
    *
    * `refresh`는 예외 종류를 안 가리고 모두 "불통"으로 보기 때문에, 이 한 줄이 없으면
    * 접속이 안 되는 것(`08…` · 타임아웃)과 스키마 · 권한이 틀린 것(`42…` · `42501`)이 로그에서 구분되지 않는다.

@@ -7,11 +7,12 @@ import java.util.Properties
 
 import scala.util.control.NonFatal
 
-
+/** 규칙 DB에 접근하여 현재 규칙들의 설정을 가져오는 역할 */
 final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
 
   override def describe: String = settings.describe
 
+  /** 규칙DB에서 규칙을 읽어오는 전체 과정 */
   override def readRows(): Seq[RawRuleRow] = {
 
     Class.forName("org.postgresql.Driver")
@@ -51,6 +52,7 @@ final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
     }
   }
 
+  /** 규칙DB에 있는 규칙 전체 읽기 */
   private def readAll(rs: ResultSet): Vector[RawRuleRow] = {
     val rows = Vector.newBuilder[RawRuleRow]
     while (rs.next()) {
@@ -75,7 +77,7 @@ final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
       case Some(sqlArray) =>
         try
           sqlArray.getArray.asInstanceOf[Array[AnyRef]].toVector
-            .map(value => Option(value).map(_.toString).getOrElse(""))   // NULL 원소는 빈 문자열로(파서가 rejected로 만든다)
+            .map(value => Option(value).map(_.toString).getOrElse(""))
         finally sqlArray.free()
     }
 }

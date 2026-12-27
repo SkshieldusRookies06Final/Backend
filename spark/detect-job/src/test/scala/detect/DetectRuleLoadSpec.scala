@@ -1,5 +1,5 @@
 package detect
-import detect.alarm.AlarmSink
+import detect.alarm.OpsAlarmSink
 import detect.config.DbSettings
 import detect.job.{BatchOutcome, DetectJob}
 import detect.loader.{JdbcRuleRowSource, RefreshResult, RuleLoader, RuleRefresher, RuleRowSource}
@@ -112,9 +112,9 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     override def describe: String = "메모리 규칙 원본(테스트)"
   }
 
-  private def newLoader(rows: RawRuleRow*): (RuleLoader, InMemoryRuleSource, AlarmSink.TestLog) = {
+  private def newLoader(rows: RawRuleRow*): (RuleLoader, InMemoryRuleSource, OpsAlarmSink.TestLog) = {
     val source = new InMemoryRuleSource(rows.toVector)
-    val alarms = new AlarmSink.TestLog
+    val alarms = new OpsAlarmSink.TestLog
     (new RuleLoader(source, alarms), source, alarms)
   }
 
@@ -383,7 +383,6 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     // 배치마다 다시 실패해도 경보는 불통 구간마다 한 번이다
     loader.refresh() shouldBe a[RefreshResult.KeptLastKnownGood]
     alarms.count("detect_rules_db_unreachable") shouldBe 1
-    loader.stats.unreachableAlarms shouldBe 1
 
     // 다시 닿으면 그대로 진행한다(경보를 또 내지 않는다)
     source.failure = None
@@ -627,8 +626,6 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
 
     // (5) DB는 시작할 때 한 번 · 신호에 한 번, 모두 두 번만 읽었다. 배치는 DB를 읽지 않는다
     source.reads shouldBe 2
-    loader.stats.reloads shouldBe 2
-    loader.stats.signatureChanges shouldBe 2
     broadcaster.deployments shouldBe 2
     } finally broadcaster.release()
   }
