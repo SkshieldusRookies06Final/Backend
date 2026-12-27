@@ -383,7 +383,6 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     // 배치마다 다시 실패해도 경보는 불통 구간마다 한 번이다
     loader.refresh() shouldBe a[RefreshResult.KeptLastKnownGood]
     alarms.count("detect_rules_db_unreachable") shouldBe 1
-    loader.stats.unreachableAlarms shouldBe 1
 
     // 다시 닿으면 그대로 진행한다(경보를 또 내지 않는다)
     source.failure = None
@@ -627,8 +626,6 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
 
     // (5) DB는 시작할 때 한 번 · 신호에 한 번, 모두 두 번만 읽었다. 배치는 DB를 읽지 않는다
     source.reads shouldBe 2
-    loader.stats.reloads shouldBe 2
-    loader.stats.signatureChanges shouldBe 2
     broadcaster.deployments shouldBe 2
     } finally broadcaster.release()
   }

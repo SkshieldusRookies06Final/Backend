@@ -147,8 +147,6 @@ object DetectJob {
               throw e
           }
 
-        val stats = loader.stats
-
         if (outcome.rulesChanged && outcome.ruleSet.rejected.nonEmpty) {
           val details = outcome.ruleSet.rejected
             .map(rejected => rejected.id + ": " + rejected.reasons.mkString("; "))
@@ -162,8 +160,7 @@ object DetectJob {
           OpsAlarmSink.logger.warn(s"[batch $batchId] ${DetectJob.emptyRuleReason(outcome.ruleSet)}")
         println(
           s"[batch $batchId] 규칙 ${outcome.ruleSet.size}개 · 서명 ${outcome.ruleSet.signature.take(12)}… · " +
-            s"바뀜=${outcome.rulesChanged} · 재배포=${outcome.redeployed} · 출처=${outcome.ruleSet.source} · " +
-            s"(재읽기 ${stats.reloads} · 서명변경 ${stats.signatureChanges} · 불통경보 ${stats.unreachableAlarms})" +
+            s"바뀜=${outcome.rulesChanged} · 재배포=${outcome.redeployed} · 출처=${outcome.ruleSet.source}" +
             (if (outcome.rulesChanged) DetectJob.lastUpdatedText(outcome.ruleSet) else "")
         )
       }

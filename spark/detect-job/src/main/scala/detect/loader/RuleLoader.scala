@@ -5,7 +5,6 @@ import detect.rule.{RuleHashing, RuleSetBuilder}
 
 import java.sql.SQLException
 import java.time.Instant
-import java.util.concurrent.atomic.AtomicLong
 
 import scala.util.control.NonFatal
 
@@ -17,17 +16,9 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: OpsAlarmSink = 
   @volatile private var inOutage: Boolean              = false   // 지금 불통 구간 안인지(경보를 구간마다 한 번만 내려고)
   @volatile private var lastCause: Option[String]      = None    // 불통 구간에서 마지막으로 본 원인(바뀌면 로그 한 줄)
 
-  private val reloadCount          = new AtomicLong(0L)
-  private val signatureChangeCount = new AtomicLong(0L)
-  private val unreachableCount     = new AtomicLong(0L)
-
   def current: Option[RuleSet] = active
 
-  def stats: LoaderStats =
-    LoaderStats(reloadCount.get(), signatureChangeCount.get(), unreachableCount.get())
-
   def refresh(): RefreshResult = {
-    reloadCount.incrementAndGet()
     try {
       val rows      = rowSource.readRows()                                     // DB(또는 테스트용 메모리)에서 행 전체를 읽는다
       val signature = RuleHashing.signatureOf(rows)                            // 파싱하기 전에 서명부터 만든다
@@ -45,7 +36,6 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: OpsAlarmSink = 
       }
       lastSignature = Some(fresh.signature)
       active = Some(fresh)
-      if (changed) signatureChangeCount.incrementAndGet()
       RefreshResult.Loaded(fresh, changed)
     } catch {
       case NonFatal(error) =>
@@ -53,7 +43,6 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: OpsAlarmSink = 
         if (!inOutage) {
           inOutage = true
           lastCause = Some(cause)
-          unreachableCount.incrementAndGet()
           alarms.alarm(
             RuleLoader.UnreachableAlarm,
             s"규칙 DB에 닿지 못했다(${rowSource.describe}): ${RuleLoader.describeCause(error)}"
