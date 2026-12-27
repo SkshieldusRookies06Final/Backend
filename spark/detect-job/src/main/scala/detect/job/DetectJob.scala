@@ -1,5 +1,5 @@
 package detect.job
-import detect.alarm.AlarmSink
+import detect.alarm.OpsAlarmSink
 import detect.config.DetectConfig
 import detect.loader.{JdbcRuleRowSource, RuleLoader, RuleRefresher}
 import detect.matcher.MinimalMatcher
@@ -92,7 +92,7 @@ object DetectJob {
     println(config.describe)
 
     // RuleLoader와 그에 맞는 룰 읽는 방법 설정 - BroadCaster 설정
-    val loader = new RuleLoader(new JdbcRuleRowSource(config.db), AlarmSink.OperationLog)
+    val loader = new RuleLoader(new JdbcRuleRowSource(config.db), OpsAlarmSink.OperationLog)
     val broadcaster = new RuleBroadcaster(spark)
 
     // 현재 DB에 올라와있는 룰 처음 읽어오기 시도 ( 이 경우, 못 읽어오면 탐지를 시도할 수 있는 이전 규칙 세트가 없기에 콜드 스타트에 걸린다. )
@@ -107,12 +107,12 @@ object DetectJob {
       val details = set.rejected
         .map(rejected => rejected.id + "(" + rejected.reasons.mkString("; ") + ")")
         .mkString(", ")
-      AlarmSink.logger.warn(s"[start] 형식이 틀려 뺀 규칙 행 ${set.rejected.size}개 — $details")
+      OpsAlarmSink.logger.warn(s"[start] 형식이 틀려 뺀 규칙 행 ${set.rejected.size}개 — $details")
     }
 
     // 규칙셋이 비어있을 경우, 처리 방식
     if (set.isEmpty)
-      AlarmSink.logger.warn(s"[start] ${DetectJob.emptyRuleReason(set)}")
+      OpsAlarmSink.logger.warn(s"[start] ${DetectJob.emptyRuleReason(set)}")
 
     // 규칙 변경 시, 다시 불러올 구조를 세팅
     val refresher = new RuleRefresher(loader)
@@ -153,13 +153,13 @@ object DetectJob {
           val details = outcome.ruleSet.rejected
             .map(rejected => rejected.id + ": " + rejected.reasons.mkString("; "))
             .mkString(" / ")
-          AlarmSink.logger.warn(
+          OpsAlarmSink.logger.warn(
             s"[batch $batchId] 형식이 틀려 뺀 규칙 행 ${outcome.ruleSet.rejected.size}개 — $details"
           )
         }
 
         if (outcome.ruleSet.isEmpty)
-          AlarmSink.logger.warn(s"[batch $batchId] ${DetectJob.emptyRuleReason(outcome.ruleSet)}")
+          OpsAlarmSink.logger.warn(s"[batch $batchId] ${DetectJob.emptyRuleReason(outcome.ruleSet)}")
         println(
           s"[batch $batchId] 규칙 ${outcome.ruleSet.size}개 · 서명 ${outcome.ruleSet.signature.take(12)}… · " +
             s"바뀜=${outcome.rulesChanged} · 재배포=${outcome.redeployed} · 출처=${outcome.ruleSet.source} · " +

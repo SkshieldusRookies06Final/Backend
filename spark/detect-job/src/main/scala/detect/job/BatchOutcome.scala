@@ -3,7 +3,7 @@ package detect.job
 import detect.model.RuleSet
 
 
-/** 마이크로배치 하나를 처리하고 남긴 "결과표". */
+/** 마이크로배치마다 출력되는 처리 결과표 */
 final case class BatchOutcome(
     batchId: Long,              // Spark가 매 마이크로배치마다 붙여 주는 일련번호 — 로그에서 "몇 번째 배치"인지 가리키는 표
     ruleSet: RuleSet,           // 이번 배치가 실제로 대조에 쓴 규칙셋(규칙 개수 · 서명 · 출처가 여기 들어 있다)

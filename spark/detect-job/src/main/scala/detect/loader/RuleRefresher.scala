@@ -1,6 +1,6 @@
 package detect.loader
 
-import detect.alarm.AlarmSink
+import detect.alarm.OpsAlarmSink
 import detect.model.RuleSet
 
 import java.util.concurrent.atomic.AtomicBoolean
@@ -62,7 +62,7 @@ final class RuleRefresher(val loader: RuleLoader) {
 
       val scheduler = Executors.newSingleThreadScheduledExecutor(factory)
       scheduler.scheduleWithFixedDelay(
-        () => try tick() catch { case NonFatal(e) => AlarmSink.logger.warn(s"규칙 다시 읽기 실패 — ${RuleLoader.describeCause(e)}", e) },
+        () => try tick() catch { case NonFatal(e) => OpsAlarmSink.logger.warn(s"규칙 다시 읽기 실패 — ${RuleLoader.describeCause(e)}", e) },
         pollMillis, pollMillis, TimeUnit.MILLISECONDS
       )
       timer = Some(scheduler)

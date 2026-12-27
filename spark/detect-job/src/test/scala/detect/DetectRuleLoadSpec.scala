@@ -1,5 +1,5 @@
 package detect
-import detect.alarm.AlarmSink
+import detect.alarm.OpsAlarmSink
 import detect.config.DbSettings
 import detect.job.{BatchOutcome, DetectJob}
 import detect.loader.{JdbcRuleRowSource, RefreshResult, RuleLoader, RuleRefresher, RuleRowSource}
@@ -112,9 +112,9 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     override def describe: String = "메모리 규칙 원본(테스트)"
   }
 
-  private def newLoader(rows: RawRuleRow*): (RuleLoader, InMemoryRuleSource, AlarmSink.TestLog) = {
+  private def newLoader(rows: RawRuleRow*): (RuleLoader, InMemoryRuleSource, OpsAlarmSink.TestLog) = {
     val source = new InMemoryRuleSource(rows.toVector)
-    val alarms = new AlarmSink.TestLog
+    val alarms = new OpsAlarmSink.TestLog
     (new RuleLoader(source, alarms), source, alarms)
   }
 

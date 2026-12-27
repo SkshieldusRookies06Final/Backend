@@ -1,6 +1,6 @@
 package detect
 
-import detect.alarm.AlarmSink
+import detect.alarm.OpsAlarmSink
 import detect.job.DetectJob
 import detect.loader.{RuleLoader, RuleRefresher, RuleRowSource}
 import detect.matcher.MinimalMatcher
@@ -330,7 +330,7 @@ final class DetectConditionSpec extends AnyFlatSpec with Matchers with BeforeAnd
   /** 배치 하나를 돌리고 `alerts.new` · DLQ에 쓸 값을 모은다. */
   private def runBatch(rows: Vector[RawRuleRow], events: Seq[String]): (Vector[String], Vector[String]) = {
     implicit val encoder = Encoders.STRING
-    val loader      = new RuleLoader(new FixedRules(rows), new AlarmSink.TestLog)
+    val loader      = new RuleLoader(new FixedRules(rows), new OpsAlarmSink.TestLog)
     val broadcaster = new RuleBroadcaster(spark)
     val alerts      = mutable.ArrayBuffer.empty[String]
     val dlq         = mutable.ArrayBuffer.empty[String]

@@ -7,11 +7,12 @@ import java.util.Properties
 
 import scala.util.control.NonFatal
 
-
+/** 규칙 DB에 접근하여 현재 규칙들의 설정을 가져오는 역할 */
 final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
 
   override def describe: String = settings.describe
 
+  /** 규칙DB에서 규칙을 읽어오는 전체 과정 */
   override def readRows(): Seq[RawRuleRow] = {
 
     Class.forName("org.postgresql.Driver")
@@ -23,12 +24,11 @@ final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
     props.setProperty("loginTimeout", settings.connectTimeoutSeconds.toString)
     props.setProperty("ApplicationName", "detect-engine")
 
-    // connection - DB의 설정을 가져와 연결한다. (connection은 읽는 역할만  한다.)
     var connection: Connection = null
     try {
       connection = DriverManager.getConnection(settings.url, props)
       connection.setReadOnly(true)
-      connection.setAutoCommit(false)                             //
+      connection.setAutoCommit(false)
 
       val statement = connection.prepareStatement(
         RuleRowSource.SelectSql,
@@ -52,7 +52,7 @@ final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
     }
   }
 
-  // 전체 룰규칙 읽기
+  /** 규칙DB에 있는 규칙 전체 읽기 */
   private def readAll(rs: ResultSet): Vector[RawRuleRow] = {
     val rows = Vector.newBuilder[RawRuleRow]
     while (rs.next()) {
@@ -77,7 +77,7 @@ final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
       case Some(sqlArray) =>
         try
           sqlArray.getArray.asInstanceOf[Array[AnyRef]].toVector
-            .map(value => Option(value).map(_.toString).getOrElse(""))   // NULL 원소는 빈 문자열로(파서가 rejected로 만든다)
+            .map(value => Option(value).map(_.toString).getOrElse(""))
         finally sqlArray.free()
     }
 }
