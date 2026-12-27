@@ -131,7 +131,7 @@ object DetectConfig {
         connectTimeoutSeconds = getLong("DETECT_DB_TIMEOUT_SECONDS", 5, 1, 300).toInt
       ),
       checkpointDir = get("DETECT_CHECKPOINT", s"${sys.props("user.home")}/.detect-job/checkpoint"),
-      triggerInterval = getTrigger("DETECT_TRIGGER", "5 seconds"),
+      triggerInterval = getTrigger("DETECT_TRIGGER", "0 seconds"),
       startingOffsets = getStartingOffsets("DETECT_STARTING_OFFSETS", "earliest"),
       ruleWaitMillis = getLong("DETECT_RULE_WAIT_SECONDS", 60, 1, 3600) * 1000L,
       logLevel = getOneOf("DETECT_LOG_LEVEL", "WARN", ValidLogLevels, _.toUpperCase(Locale.ROOT)),
