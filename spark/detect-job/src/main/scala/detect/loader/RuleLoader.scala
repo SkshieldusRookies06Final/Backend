@@ -18,11 +18,12 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: OpsAlarmSink = 
 
   def current: Option[RuleSet] = active
 
+  /**  */
   def refresh(): RefreshResult = {
     try {
-      val rows      = rowSource.readRows()                                     // DB(또는 테스트용 메모리)에서 행 전체를 읽는다
-      val signature = RuleHashing.signatureOf(rows)                            // 파싱하기 전에 서명부터 만든다
-      val changed   = !lastSignature.contains(signature)                       // 처음 읽었거나 서명이 다르면 "바뀌었다"
+      val rows      = rowSource.readRows()
+      val signature = RuleHashing.signatureOf(rows)
+      val changed   = !lastSignature.contains(signature)
 
       val fresh = active match {
         case Some(last) if !changed => last.copy(loadedAt = Instant.now(), source = RuleSet.Source.Database)
@@ -60,8 +61,7 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: OpsAlarmSink = 
     }
   }
 
-  /**
-   * 콜드 스타트에서 규칙을 얻을 때까지 재시도한다(정해진 동작 — 「닿을 때까지 재시도」).
+  /** 콜드 스타트에서 규칙을 얻을 때까지 재시도한다(정해진 동작 — 「닿을 때까지 재시도」)
    *
    * `timeoutMillis`가 지나도 규칙이 없으면 예외를 던진다. 조용히 배치를 건너뛰면
    * 그 사이 이벤트가 오프셋만 넘어가 사라지기 때문이다(무손실 위반).
@@ -86,6 +86,7 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: OpsAlarmSink = 
     result.get
   }
 }
+
 
 object RuleLoader {
   val UnreachableAlarm: String = "detect_rules_db_unreachable"
@@ -115,6 +116,7 @@ object RuleLoader {
       case _ => base
     }
   }
+
 
   def sqlStateHint(state: String): String =
     if (state.startsWith("08")) " — 접속 · 타임아웃(SQLState 08)"

@@ -1,11 +1,11 @@
 package detect.rule
+
 import detect.model.{DetectRule, RawRuleRow}
 
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 import com.google.re2j.{Pattern, PatternSyntaxException}
 
 import detect.model.DetectRule._
-
 
 
 private[detect] object DetectRuleParser {
@@ -70,9 +70,7 @@ private[detect] object DetectRuleParser {
     }
   }
 
-  /**
-   * 조건 JSON 문자열을 `Condition`으로 바꾼다. 읽히지 않거나 모양이 다르면 `Left(이유)`.
-   */
+  /** 조건 JSON 문자열을 `Condition`으로 바꾼다. 읽히지 않거나 모양이 다르면 `Left(이유)`. */
   private def parseCondition(json: String): Either[String, Condition] = {
     if (json == null || json.trim.isEmpty) return Left("condition 이 비었다")
 

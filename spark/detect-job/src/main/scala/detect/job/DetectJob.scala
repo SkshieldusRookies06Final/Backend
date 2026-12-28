@@ -133,7 +133,7 @@ object DetectJob {
       .start()
 
     // Kafka가 읽어오는 것, 쓰는 것, dlq에 쓰는 것 설정
-    val source = KafkaIO.source(spark, config)
+    val source = KafkaIO.readSource(spark, config)
     val write = kafkaWriter(config.kafkaBootstrap, config.alertTopic)
     val writeDlq: DlqWrite = kafkaWriter(config.kafkaBootstrap, config.dlqTopic)
 

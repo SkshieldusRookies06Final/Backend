@@ -6,7 +6,7 @@ import org.apache.spark.sql.{DataFrame, SparkSession}
 
 /** Kafka와 주고받는 입출력을 한 곳에 모아 둔 곳
  *
- * 읽기(`source`)
+ * 읽기(`readSource`)
  * [logs.normalized]을 실시간 스트림으로 열어, 메시지 값(로그 JSON 원문)을 `json` 이라는 한 칸짜리 표로 바꿔 준다.
  *
  * 쓰기(`write`)
@@ -19,7 +19,7 @@ object KafkaIO {
    * 옵션 두 가지(`maxOffsetsPerTrigger` · `failOnDataLoss`)는 "한 번에 너무 많이 읽지 않기"와
    * "읽을 수 없는 구간을 만났을 때 어떻게 할지"를 정하는 값으로, 둘 다 `DetectConfig`에서 온다.
    */
-  def source(spark: SparkSession, config: DetectConfig): DataFrame =
+  def readSource(spark: SparkSession, config: DetectConfig): DataFrame =
     spark.readStream
       .format("kafka")
       .option("kafka.bootstrap.servers", config.kafkaBootstrap)                 // 접속할 Kafka 브로커 주소

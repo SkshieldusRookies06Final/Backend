@@ -117,6 +117,7 @@ object DetectConfig {
       } else v
     }
 
+    // 탐지모델의 연결 및 기본 설정 요소들
     val config = DetectConfig(
       master = get("DETECT_SPARK_MASTER", "local[*]"),
       kafkaBootstrap = get("DETECT_KAFKA_BOOTSTRAP", "localhost:9092"),

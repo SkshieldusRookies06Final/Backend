@@ -1,4 +1,5 @@
 package detect.rule
+
 import detect.model.RawRuleRow
 
 import java.nio.charset.StandardCharsets
