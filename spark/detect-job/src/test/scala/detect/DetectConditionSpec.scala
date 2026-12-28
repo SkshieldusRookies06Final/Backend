@@ -318,6 +318,40 @@ final class DetectConditionSpec extends AnyFlatSpec with Matchers with BeforeAnd
     failedIds(r001, sgEvent("e3", items("""{"ipProtocol": "tcp", "fromPort": "스물둘", "toPort": 22, "ipRanges": {"items": [{"cidrIp": "0.0.0.0/0"}]}}"""))) shouldBe Vector("R-001")
   }
 
+  /** 22번을 여는 항목 하나 — 대역 칸들을 글자 그대로 적는다(틀린 모양을 만들려고). */
+  private def ssh(ranges: String): String = s"""{"ipProtocol": "tcp", "fromPort": 22, "toPort": 22, $ranges}"""
+
+  it should "대역이 있는데 모양이 틀리면 조용히 버리지 않고 평가 오류로 본다" in {
+    Seq(
+      items(ssh(""""ipRanges": {"items": [{"cidrIp": 0}]}""")),
+      items(ssh(""""ipv6Ranges": {"items": [{"cidrIpv6": {}}]}""")),
+      items(ssh(""""ipRanges": {"items": ["0.0.0.0/0"]}""")),
+      """{"ipProtocol": "tcp", "fromPort": 22, "toPort": 22, "cidrIp": 0}"""       // 옛 호출 방식
+    ).zipWithIndex.foreach { case (params, i) =>
+      withClue(params) { failedIds(r001, sgEvent(s"bad-$i", params)) shouldBe Vector("R-001") }
+    }
+  }
+
+  it should "대역 목록이 비었거나 items 가 없으면 대역이 없는 정상 기록으로 본다(IPv6만 연 경우 등)" in {
+    val v6Only = sgEvent("e1", items(ssh(""""ipRanges": {}, "ipv6Ranges": {"items": [{"cidrIpv6": "::/0"}]}""")))
+    matchedIds(r001, v6Only) shouldBe Vector("R-001")
+    val noRange = sgEvent("e2", items(ssh(""""ipRanges": {}, "ipv6Ranges": {"items": []}""")))
+    matchedIds(r001, noRange) shouldBe empty
+    failedIds(r001, noRange) shouldBe empty
+  }
+
+  it should "모양이 틀린 대역 · 항목이 섞여 있어도 다른 데서 걸리면 맞음이다 — 차례와 상관없이 같은 답" in {
+    val open = ssh(""""ipRanges": {"items": [{"cidrIp": "0.0.0.0/0"}]}""")
+    Seq(
+      items(ssh(""""ipRanges": {"items": [{"cidrIp": 0}, {"cidrIp": "0.0.0.0/0"}]}""")),
+      items(open, ssh(""""ipRanges": {"items": [{"cidrIp": 0}]}""")),
+      items(ssh(""""ipRanges": {"items": [{"cidrIp": 0}]}"""), open),
+      items(""""x"""", open)
+    ).zipWithIndex.foreach { case (params, i) =>
+      withClue(params) { matchedIds(r001, sgEvent(s"mix-$i", params)) shouldBe Vector("R-001") }
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // 5. [수용 기준] — 로컬 Spark로 배치 한 번
   // ---------------------------------------------------------------------------

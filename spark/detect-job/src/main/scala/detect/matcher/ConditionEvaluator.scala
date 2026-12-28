@@ -200,6 +200,7 @@ private[detect] object ConditionEvaluator {
    * - 포트가 걸린다: 프로토콜이 `-1`(모든 프로토콜)이면 포트를 보지 않고 걸린다. TCP · UDP(`tcp` · `udp` · `6` · `17`)면
    *   `fromPort`~`toPort`가 규칙의 `ports`와 하나라도 겹치면 걸린다. ICMP를 비롯한 그 밖의 프로토콜은 포트가 아니라 걸리지 않는다.
    * - 대역은 적힌 문자열 그대로 견준다(`0.0.0.0/0` · `::/0`). 대역 계산은 하지 않는다.
+   * - 모양이 틀린 항목 · 대역이 섞여 있어도 다른 데서 걸리면 일치다. 걸린 것이 없을 때만 평가 오류로 넘긴다(`any`와 같다).
    */
   private object IpPermissionCheck {
     private val PortProtocols = Set("tcp", "udp", "6", "17")
@@ -215,16 +216,9 @@ private[detect] object ConditionEvaluator {
       }
       if (items.isEmpty) return Verdict.Missing(s"$field.ipPermissions")
 
-      var hit = false
-      val it  = items.iterator
-      while (it.hasNext) {
-        itemMatches(it.next(), op) match {
-          case Left(reason) => return Verdict.Failed(reason)
-          case Right(true)  => hit = true
-          case Right(false) => ()
-        }
-      }
-      verdict(hit)
+      val results = items.map(itemMatches(_, op))
+      if (results.contains(Right(true))) Verdict.Matched
+      else results.collectFirst { case Left(reason) => Verdict.Failed(reason) }.getOrElse(Verdict.NotMatched)
     }
 
     /** 권한 항목 목록 — `ipPermissions.items[]`가 있으면 그것, 없으면 옛 호출 방식의 항목 하나(그것도 없으면 빈 목록). */
@@ -240,36 +234,45 @@ private[detect] object ConditionEvaluator {
         } else if (permissions.isArray) elements(permissions)
         else return Left("ipPermissions 가 객체 · 목록이 아니다")
 
-      if (listed.nonEmpty) {
-        listed.find(!_.isObject) match {
-          case Some(_) => Left("ipPermissions.items 에 객체가 아닌 항목이 있다")
-          case None    => Right(listed)
-        }
-      } else if (LegacyKeys.exists(k => params.hasNonNull(k))) Right(Vector(params)) // 옛 호출 방식 — 항목 하나
+      if (listed.nonEmpty) Right(listed)
+      else if (LegacyKeys.exists(k => params.hasNonNull(k))) Right(Vector(params)) // 옛 호출 방식 — 항목 하나
       else Right(Vector.empty)
     }
 
     private def itemMatches(item: JsonNode, op: Operator.IpPermission): Either[String, Boolean] =
-      for {
-        cidrs <- itemCidrs(item)
-        ports <- portHit(item, op.ports)
-      } yield ports && cidrs.exists(op.cidrs.contains)
+      if (!item.isObject) Left("ipPermissions.items 에 객체가 아닌 항목이 있다")
+      else portHit(item, op.ports).flatMap { ports =>
+        val cidrs = itemCidrs(item)
+        if (ports && cidrs.exists(_.exists(op.cidrs.contains))) Right(true)
+        else cidrs.collectFirst { case Left(reason) => Left(reason) }.getOrElse(Right(false))
+      }
 
-    /** 항목의 허용 대역 — `ipRanges.items[].cidrIp` · `ipv6Ranges.items[].cidrIpv6`, 옛 방식은 `cidrIp` · `cidrIpv6`. */
-    private def itemCidrs(item: JsonNode): Either[String, Vector[String]] =
-      for {
-        v4     <- ranges(item.get("ipRanges"), "cidrIp")
-        v6     <- ranges(item.get("ipv6Ranges"), "cidrIpv6")
-        legacy <- Right(Vector("cidrIp", "cidrIpv6").flatMap(k => Option(item.get(k)).filter(_.isTextual).map(_.asText().trim)))
-      } yield v4 ++ v6 ++ legacy
+    /**
+     * 항목의 허용 대역 — `ipRanges.items[].cidrIp` · `ipv6Ranges.items[].cidrIpv6`, 옛 방식은 `cidrIp` · `cidrIpv6`.
+     * 모양이 틀린 대역은 버리지 않고 Left(이유)로 남긴다.
+     */
+    private def itemCidrs(item: JsonNode): Vector[Either[String, String]] =
+      ranges(item.get("ipRanges"), "cidrIp") ++
+        ranges(item.get("ipv6Ranges"), "cidrIpv6") ++
+        cidr(item, "cidrIp") ++
+        cidr(item, "cidrIpv6")
 
-    private def ranges(node: JsonNode, key: String): Either[String, Vector[String]] = {
-      if (node == null || node.isNull) return Right(Vector.empty)
+    /** 대역 하나. 칸이 없거나 null이면 대역이 없는 것이고, 있는데 문자열이 아니면 Left. */
+    private def cidr(node: JsonNode, key: String): Option[Either[String, String]] =
+      Option(node.get(key)).filter(!_.isNull).map { value =>
+        if (value.isTextual) Right(value.asText().trim) else Left(s"권한 항목의 $key 가 문자열이 아니다")
+      }
+
+    /** 대역 목록. `items`가 없는 빈 객체(`"ipRanges": {}`)는 대역이 없는 정상 기록이다(IPv6만 연 경우 등). */
+    private def ranges(node: JsonNode, key: String): Vector[Either[String, String]] = {
+      if (node == null || node.isNull) return Vector.empty
       val list =
         if (node.isObject) Option(node.get("items")).filter(!_.isNull).getOrElse(mapper.createArrayNode())
         else node
-      if (!list.isArray) return Left(s"권한 항목의 대역 목록($key)이 목록이 아니다")
-      Right(elements(list).flatMap(r => Option(r.get(key)).filter(_.isTextual).map(_.asText().trim)))
+      if (!list.isArray) return Vector(Left(s"권한 항목의 대역 목록($key)이 목록이 아니다"))
+      elements(list).flatMap { range =>
+        if (range.isObject) cidr(range, key) else Some(Left(s"권한 항목의 대역 목록($key)에 객체가 아닌 항목이 있다"))
+      }
     }
 
     private def portHit(item: JsonNode, ports: Vector[Int]): Either[String, Boolean] = {
