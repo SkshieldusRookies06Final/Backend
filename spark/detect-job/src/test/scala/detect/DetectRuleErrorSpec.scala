@@ -201,7 +201,57 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
   }
 
   // ---------------------------------------------------------------------------
-  // 3. Kafka 키 — UDF가 만든 값을 그대로 쓴다(알림 JSON · 원본 이벤트를 다시 파싱하지 않는다)
+  // 5. 예상 못 한 예외 · source_type — 배치를 멈추지도, 조용히 버리지도 않는다
+  // ---------------------------------------------------------------------------
+
+  /** `http_status`를 보는 규칙 — 문법은 맞지만 십진수로 바꿀 수 없는 숫자(1e999)를 만나면 평가 중에 예외가 난다. */
+  private val StatusRule = RawRuleRow(
+    "R-006", "simple", Vector("cloudtrail"),
+    """{"all": [{"field": "http_status", "op": "equal", "value": 200}]}""",
+    Some("skip"), "P1", "user", Some(Instant.parse("2026-12-17T00:00:00Z")))
+
+  /** JSON 끝에 칸 하나를 글자 그대로 붙인다(ObjectMapper로는 1e999를 쓸 수 없다). */
+  private def withField(json: String, field: String): String = json.dropRight(1) + s", $field}"
+
+  "예상 못 한 예외" should "그 규칙만 오류로 남기고, 다른 규칙의 알림과 같은 배치의 정상 이벤트는 그대로 처리한다" in {
+    val poison = withField(good("e-poison"), "\"http_status\": 1e999")     // R-004 맞음 · R-006 예외
+    val (alerts, dlq) = runBatch(Vector(RawRule, StatusRule), Seq(poison, good("e-good")))
+
+    alerts.map(_._1).toSet shouldBe Set("R-004|user-e-poison", "R-004|user-e-good")
+    dlq.size shouldBe 1
+    dlq.head._1 shouldBe "cloudtrail"
+    val message = mapper.readTree(dlq.head._2)
+    message.get("reason").asText() shouldBe "RULE_ERROR"
+    message.get("original").asText() shouldBe poison
+  }
+
+  it should "규칙 밖(이벤트의 공통 칸)에서 나도 그 이벤트만 DLQ로 보낸다" in {
+    val poison = """{"event_id": 1e999, "source_type": "cloudtrail"}"""
+    val (alerts, dlq) = runBatch(Vector(RawRule), Seq(poison, good("e-good")))
+
+    alerts.size shouldBe 1
+    dlq.size shouldBe 1
+    mapper.readTree(dlq.head._2).get("original").asText() shouldBe poison
+  }
+
+  "source_type" should "없거나 허용 값이 아니면 조용히 버리지 않고 DLQ로 보낸다" in {
+    val unknown = event("e-unknown") { n => n.put("raw", goodRaw); n.put("source_type", "CLOUDTRAIL") }  // 대소문자가 다르다
+    val missing = event("e-missing") { n => n.put("raw", goodRaw); n.remove("source_type") }
+    val (alerts, dlq) = runBatch(Vector(RawRule), Seq(unknown, missing, good("e-good")))
+
+    alerts.size shouldBe 1
+    dlq.map(d => mapper.readTree(d._2).get("original").asText()).toSet shouldBe Set(unknown, missing)
+  }
+
+  it should "허용 값이면 그 로그를 보는 규칙이 없어도 정상이다(DLQ로 보내지 않는다)" in {
+    val web = event("e-web")(_.put("source_type", "web"))
+    val (alerts, dlq) = runBatch(Vector(RawRule), Seq(web))
+    alerts shouldBe empty
+    dlq shouldBe empty
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. Kafka 키 — UDF가 만든 값을 그대로 쓴다(알림 JSON · 원본 이벤트를 다시 파싱하지 않는다)
   // ---------------------------------------------------------------------------
 
   "Kafka 키" should "알림 키는 `대표 규칙 번호|그룹 값`이고, 알림 JSON의 rule_id · group 값과 같다" in {

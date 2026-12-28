@@ -6,6 +6,8 @@ import detect.rule.RuleHashing
 import java.time.Instant
 import java.util.Locale
 
+import scala.util.control.NonFatal
+
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 
 import ConditionEvaluator.Verdict
@@ -61,7 +63,7 @@ import ConditionEvaluator.Verdict
   private object Holder { val mapper: ObjectMapper = new ObjectMapper() }
 
 
-  /** 이벤트 JSON을 읽어 모든 규칙에 대어 본다. 읽을 수 없거나 event_id가 없으면 Left(이유). */
+  /** 이벤트 JSON을 읽어 모든 규칙에 대어 본다. 읽을 수 없거나, event_id가 없거나, source_type이 허용 값이 아니면 Left(이유). */
   def evaluate(ruleSet: RuleSet, eventJson: String): Either[String, EventEvaluation] =
     readEvent(eventJson).flatMap(evaluateEvent(ruleSet, _))
 
@@ -76,13 +78,17 @@ import ConditionEvaluator.Verdict
     if (event == null || !event.isObject) Left("이벤트가 JSON 객체가 아니다") else Right(event)
   }
 
-  /** 읽어 둔 이벤트 객체를 모든 규칙에 대어 본다. event_id가 없으면 Left(이유). */
+  /** 읽어 둔 이벤트 객체를 모든 규칙에 대어 본다. event_id가 없거나 source_type이 허용 값이 아니면 Left(이유). */
   private def evaluateEvent(ruleSet: RuleSet, event: JsonNode): Either[String, EventEvaluation] = {
     val eventId = scalarTextOrEmpty(event.get("event_id"))
     if (eventId.isEmpty)
       return Left("event_id 가 없다 — 탐지 결과의 detection_id를 만들 수 없다")
 
+    // 허용 값이 아니면 모든 규칙이 "내 로그가 아니다"로 거른다 — 알림도 DLQ도 없이 사라지지 않게 여기서 막는다
     val sourceType = scalarTextOrEmpty(event.get("source_type"))
+    if (!DetectRule.AllowedSourceTypes.contains(sourceType))
+      return Left("source_type 이 없거나 허용 값이 아니다 — 대어 볼 규칙을 고를 수 없다")
+
     val occurredAt = scalarTextOrEmpty(event.get("@timestamp"))
     val httpMethod = optionalScalarText(event.get("http_method"))
     val urlPath    = optionalScalarText(event.get("url_path"))
@@ -99,12 +105,15 @@ import ConditionEvaluator.Verdict
     ruleSet.simpleRules.foreach { rule =>
       if (!rule.seesSourceType(sourceType)) filteredOut += rule.id
       else
-        ConditionEvaluator.evaluate(rule, view) match {
+        // 예상 못 한 예외는 그 규칙의 평가 오류로 남긴다 — 밖으로 새면 배치가 실패하고, 재시작해도 같은 이벤트에서 또 멈춘다
+        try ConditionEvaluator.evaluate(rule, view) match {
           case Verdict.Matched =>
             matched += RuleMatch(rule.id, rule.priority, rule.groupBy, groupValue(rule, event), rule.engine)
           case Verdict.NotMatched      => notMatched += rule.id
           case Verdict.Missing(field)  => onMissing(rule, field, skipped, failed)
           case Verdict.Failed(reason)  => failed += RuleFailure(rule.id, reason)
+        } catch {
+          case NonFatal(e) => failed += RuleFailure(rule.id, s"평가 중 예외: ${e.getClass.getSimpleName}")
         }
     }
 
@@ -192,10 +201,17 @@ import ConditionEvaluator.Verdict
    * 순수 함수다: 같은 규칙판 · 같은 이벤트 · 같은 `detectedAtMillis`면 같은 답이다. 시각은 드라이버가 배치마다 정해 넘긴다
    * (G06a-T-002 제약 — 평가 UDF 안에서 현재 시각을 읽지 않는다).
    *
-   * 이벤트 자체를 읽을 수 없거나(JSON 아님) `event_id`가 없으면 규칙에 대어 볼 수 없다. 버리지 않고 평가 오류로 돌려
-   * DLQ에 남긴다(「처리에 실패한 메시지는 버리지 않는다」).
+   * 이벤트 자체를 읽을 수 없거나(JSON 아님) `event_id`가 없거나 `source_type`이 허용 값이 아니면 규칙에 대어 볼 수 없다.
+   * 버리지 않고 평가 오류로 돌려 DLQ에 남긴다(「처리에 실패한 메시지는 버리지 않는다」).
+   *
+   * 규칙 하나의 예외는 `evaluateEvent`가 그 규칙의 오류로 잡는다. 여기서 잡는 것은 그 밖에서 난 예외(이벤트의 공통 칸을 읽다가)다.
+   * 메모리 부족처럼 JVM이 위험한 오류는 `NonFatal`이 아니라서 잡지 않는다.
    */
   def detect(ruleSet: RuleSet, eventJson: String, detectedAtMillis: Long): DetectOutcome =
+    try detectEvent(ruleSet, eventJson, detectedAtMillis)
+    catch { case NonFatal(e) => unreadable(s"대조 중 예외: ${e.getClass.getSimpleName}", sourceType = None) }
+
+  private def detectEvent(ruleSet: RuleSet, eventJson: String, detectedAtMillis: Long): DetectOutcome =
     readEvent(eventJson) match {
       case Left(reason) => unreadable(reason, sourceType = None)
       case Right(event) =>
