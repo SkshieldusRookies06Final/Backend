@@ -474,6 +474,31 @@ def make_http_alerts_fetcher(
     return _fetch
 
 
+def _priority_search_order(priority: str) -> tuple[str, ...]:
+    """기대 규칙 등급부터 상위 등급 순으로 개별 조회 순서를 반환한다.
+
+    한 이벤트가 상위 등급 규칙과 함께 걸리면 알림의 대표 priority가 상위 등급으로 저장되므로(02-3_Alert.md),
+    기대 등급을 먼저 조회하고 못 찾으면 상위 등급을 등급별로 따로 조회한다(묶어 조회하면 P1 100건에 밀림).
+    """
+    cleaned = (priority or "").strip().upper()
+    if cleaned == "P3":
+        return ("P3", "P2", "P1")
+    if cleaned == "P2":
+        return ("P2", "P1")
+    return ("P1",)
+
+
+def _fetcher_accepts_priorities(fetcher: AlertsFetcher) -> bool:
+    try:
+        sig = inspect.signature(fetcher)
+    except (TypeError, ValueError):
+        return False
+    params = sig.parameters
+    return "priorities" in params or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+    )
+
+
 def _call_alerts_fetcher(
     fetcher: AlertsFetcher,
     *,
@@ -483,16 +508,7 @@ def _call_alerts_fetcher(
     priorities: tuple[str, ...] | None,
 ) -> list[dict[str, Any]]:
     """priorities 키워드 인자를 지원하는 fetcher에는 등급 필터를 전달하고, 3-인자 테스트 fetcher도 호환한다."""
-    try:
-        sig = inspect.signature(fetcher)
-    except (TypeError, ValueError):
-        return fetcher(source_ip, started_at, upper_bound)
-
-    params = sig.parameters
-    accepts_priorities = "priorities" in params or any(
-        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
-    )
-    if accepts_priorities:
+    if _fetcher_accepts_priorities(fetcher):
         return fetcher(source_ip, started_at, upper_bound, priorities=priorities)
     return fetcher(source_ip, started_at, upper_bound)
 
@@ -732,25 +748,31 @@ def _poll_expected_alerts(
 ) -> tuple[list[dict[str, Any]], set[str]]:
     deadline = _to_utc(ended_at) + timedelta(seconds=max(0.0, alert_wait_seconds))
     observed_all: set[str] = set()
+    supports_priorities = _fetcher_accepts_priorities(fetcher)
+    priority_queries: tuple[tuple[str, ...] | None, ...] = (
+        tuple((prio,) for prio in expected_priorities) if (supports_priorities and expected_priorities) else (None,)
+    )
+
     while True:
-        raw_alerts = _call_alerts_fetcher(
-            fetcher,
-            source_ip=source_ip,
-            started_at=_to_utc(started_at),
-            upper_bound=deadline,
-            priorities=expected_priorities,
-        )
-        matched, observed = find_matching_alerts(
-            raw_alerts,
-            source_ip=source_ip,
-            expected_rules=expected_rules,
-            started_at=started_at,
-            ended_at=ended_at,
-            alert_wait_seconds=alert_wait_seconds,
-        )
-        observed_all.update(observed)
-        if matched:
-            return matched, observed_all
+        for prio_filter in priority_queries:
+            raw_alerts = _call_alerts_fetcher(
+                fetcher,
+                source_ip=source_ip,
+                started_at=_to_utc(started_at),
+                upper_bound=deadline,
+                priorities=prio_filter,
+            )
+            matched, observed = find_matching_alerts(
+                raw_alerts,
+                source_ip=source_ip,
+                expected_rules=expected_rules,
+                started_at=started_at,
+                ended_at=ended_at,
+                alert_wait_seconds=alert_wait_seconds,
+            )
+            observed_all.update(observed)
+            if matched:
+                return matched, observed_all
 
         remaining = (deadline - _to_utc(now_fn())).total_seconds()
         if remaining <= 0 or poll_interval_seconds <= 0:
@@ -837,7 +859,8 @@ def run_cloud_integration_suite(
     try:
         for mapping in target_mappings:
             expected_rules = resolve_expected_rules(mapping.technique, config.purpose, loaded_map)
-            expected_priorities = (DEMO_R010_PRIORITY,) if config.purpose.strip() == "demo" else (mapping.priority,)
+            base_priority = DEMO_R010_PRIORITY if config.purpose.strip() == "demo" else mapping.priority
+            expected_priorities = _priority_search_order(base_priority)
             run_cfg = RunConfig(
                 target_url=config.target_url,
                 purpose=config.purpose,
@@ -882,13 +905,21 @@ def run_cloud_integration_suite(
                         started_at=exec_result.started_at,
                         ended_at=exec_result.ended_at,
                     )
-                    gt_resp = post_ground_truth(
-                        endpoint_url=config.resolved_ground_truth_url(),
-                        token=config.token,
-                        payload=gt_payload,
-                        timeout=config.http_timeout_seconds,
-                        sender=ground_truth_sender,
-                    )
+                    try:
+                        gt_resp = post_ground_truth(
+                            endpoint_url=config.resolved_ground_truth_url(),
+                            token=config.token,
+                            payload=gt_payload,
+                            timeout=config.http_timeout_seconds,
+                            sender=ground_truth_sender,
+                        )
+                    except GroundTruthPostError as exc:
+                        raise GroundTruthPostError(
+                            f"{exc} | [수동 기록용(10분 이내 등록)] "
+                            f"technique={gt_payload['technique']}, purpose={gt_payload['purpose']}, "
+                            f"target={gt_payload['target']}, expected_rules={gt_payload['expected_rules']}, "
+                            f"started_at={gt_payload['started_at']}, ended_at={gt_payload['ended_at']}"
+                        ) from exc
                     gt_id = str(gt_resp["id"]) if isinstance(gt_resp, dict) and "id" in gt_resp else None
 
                     waf_events = _poll_waf_events(

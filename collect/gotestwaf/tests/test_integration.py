@@ -534,6 +534,13 @@ def test_issue1_preserves_partial_report_when_api_fails_mid_suite(tmp_path) -> N
     assert partial is not None
     assert partial.total_count == 1
     assert partial.detected_count == 1
+    # 실패한 이번 회차를 10분 이내 수동 기록할 수 있도록 기법·시작/종료 시각 등이 오류 메시지에 포함된다.
+    err_msg = str(exc_info.value)
+    assert "technique=sqli" in err_msg
+    assert "purpose=eval" in err_msg
+    assert "target=198.51.100.42" in err_msg
+    assert "started_at=2026-12-28T" in err_msg
+    assert "ended_at=2026-12-28T" in err_msg
 
 
 def test_issue2_eval_actually_checks_blocklist_before_attack() -> None:
@@ -894,3 +901,58 @@ def test_issue7_filters_alerts_by_priority_so_p1_backlog_does_not_hide_p2_alerts
     assert report.detected_count == 3
     assert seen_alert_urls and all("priority=P2" in url for url in seen_alert_urls)
     assert all("src_ip=" not in url for url in seen_alert_urls)
+
+
+def test_issue7_finds_p2_rule_merged_under_higher_p1_representative_alert() -> None:
+    """#7 보완: R-006(P2)이 R-011(P1)과 함께 걸려 대표 priority=P1로 저장된 알림도 등급별 분리 조회로 찾는다."""
+    clock = FakeClock(datetime(2026, 12, 28, 6, 0, 0, tzinfo=timezone.utc))
+    merged_p1_alerts: list[dict[str, Any]] = []
+    seen_urls: list[str] = []
+
+    def fake_runner(cmd: list[str]) -> tuple[int, str, str]:
+        clock.advance(4)
+        merged_p1_alerts.append(
+            {
+                "id": 1000 + len(merged_p1_alerts),
+                "rule_id": "R-011",
+                "priority": "P1",
+                "matched_rules": [
+                    {"rule_id": "R-011", "priority": "P1", "group": {"src_ip": "198.51.100.42"}},
+                    {"rule_id": "R-006", "priority": "P2", "group": {"src_ip": "198.51.100.42"}},
+                ],
+                "occurred_at": clock.now().isoformat().replace("+00:00", "Z"),
+            }
+        )
+        return 0, "ok", ""
+
+    def spec_alerts_api(url: str, headers: dict[str, str], timeout: float) -> tuple[int, str]:
+        seen_urls.append(url)
+        # priority=P1과 priority=P2를 한 번에 묶어 보내지 않아야 한다.
+        assert not ("priority=P1" in url and "priority=P2" in url)
+        if "priority=P1" in url:
+            return 200, json.dumps({"items": merged_p1_alerts, "total": len(merged_p1_alerts)})
+        return 200, json.dumps({"items": [], "total": 0})
+
+    alerts_fetcher = make_http_alerts_fetcher(
+        "https://soc-api.example.internal/alerts",
+        "analyst-jwt-token",
+        getter=spec_alerts_api,
+    )
+
+    report = run_cloud_integration_suite(
+        _base_config(techniques=("sqli",)),
+        command_runner=fake_runner,
+        ground_truth_sender=lambda u, h, b, t: (201, '{"id": "gt"}'),
+        events_fetcher=lambda ip, s, e: [
+            {"source_type": "aws_waf", "src_ip": ip, "action": "allow", "@timestamp": s.isoformat()}
+        ],
+        alerts_fetcher=alerts_fetcher,
+        now_fn=clock.now,
+        sleep_fn=clock.sleep,
+    )
+
+    assert report.passed is True
+    assert report.detected_count == 3
+    # P2를 먼저 조회하고 못 찾으면 P1을 별도 조회한다.
+    assert any("priority=P2" in u for u in seen_urls)
+    assert any("priority=P1" in u for u in seen_urls)
