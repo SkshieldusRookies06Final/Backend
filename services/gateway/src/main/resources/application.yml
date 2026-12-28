@@ -28,6 +28,10 @@ spring:
               predicates:
                 - Path=/,/{first:(?!api$).*}/**
 
+# 인증 서비스와 같은 값이어야 한다. 32바이트보다 짧으면 기동을 멈춘다.
+gateway:
+  jwt-secret: ${JWT_SECRET:}
+
 management:
   endpoints:
     web:
