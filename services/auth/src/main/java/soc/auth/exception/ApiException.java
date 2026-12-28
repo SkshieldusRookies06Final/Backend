@@ -26,6 +26,10 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PARAM", message);
     }
 
+    public static ApiException tooManyAttempts() {
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "시도가 너무 많습니다. 잠시 뒤 다시 시도하세요");
+    }
+
     public static ApiException wrongEmployeeKey() {
         return new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "사원인증키가 맞지 않습니다");
     }

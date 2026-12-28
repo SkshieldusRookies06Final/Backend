@@ -14,6 +14,8 @@ spring:
 # 비밀 값은 환경 변수로만 받는다(로컬은 .env.secrets). 비어 있으면 기동을 멈춘다.
 auth:
   employee-key: ${EMPLOYEE_KEY:}
+  signup-fail-limit: 5
+  signup-block-minutes: 15
 
 management:
   endpoints:
