@@ -148,22 +148,21 @@ object DetectJob {
               throw e
           }
 
-        if (outcome.rulesChanged && outcome.ruleSet.rejected.nonEmpty) {
-          val details = outcome.ruleSet.rejected
-            .map(rejected => rejected.id + ": " + rejected.reasons.mkString("; "))
-            .mkString(" / ")
-          OpsAlarmSink.logger.warn(
-            s"[batch $batchId] 형식이 틀려 뺀 규칙 행 ${outcome.ruleSet.rejected.size}개 — $details"
+        // 규칙이 바뀐 배치에만 찍는다(시작 뒤 첫 배치 포함) — 트리거가 0초라 배치마다 찍으면 같은 줄이 쌓여 경보가 묻힌다
+        if (outcome.rulesChanged) {
+          val rules = outcome.ruleSet
+          println(
+            s"[batch $batchId] 새 규칙셋으로 대조한다 — 규칙 ${rules.size}개 · 서명 ${rules.signature.take(12)}…" +
+              DetectJob.lastUpdatedText(rules)
           )
+          if (rules.rejected.nonEmpty) {
+            val details = rules.rejected
+              .map(rejected => rejected.id + ": " + rejected.reasons.mkString("; "))
+              .mkString(" / ")
+            OpsAlarmSink.logger.warn(s"[batch $batchId] 형식이 틀려 뺀 규칙 행 ${rules.rejected.size}개 — $details")
+          }
+          if (rules.isEmpty) OpsAlarmSink.logger.warn(s"[batch $batchId] ${DetectJob.emptyRuleReason(rules)}")
         }
-
-        if (outcome.ruleSet.isEmpty)
-          OpsAlarmSink.logger.warn(s"[batch $batchId] ${DetectJob.emptyRuleReason(outcome.ruleSet)}")
-        println(
-          s"[batch $batchId] 규칙 ${outcome.ruleSet.size}개 · 서명 ${outcome.ruleSet.signature.take(12)}… · " +
-            s"바뀜=${outcome.rulesChanged} · 재배포=${outcome.redeployed} · 출처=${outcome.ruleSet.source}" +
-            (if (outcome.rulesChanged) DetectJob.lastUpdatedText(outcome.ruleSet) else "")
-        )
       }
 
       .option("checkpointLocation", config.checkpointDir)
