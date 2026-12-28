@@ -283,17 +283,17 @@ def test_collect_sg_ingress_port_is_extracted():
     samples = [
         # 지금 호출 방식. 규칙이 ipPermissions.items에 들어 있음
         (make_sg_ingress_log(run_id, {"ipPermissions": {"items": [
-            {"ipProtocol": "tcp", "fromPort": 22, "toPort": 22},
             {"ipProtocol": "tcp", "fromPort": 443, "toPort": 443},
-        ]}}), [22, 443]),
+            {"ipProtocol": "tcp", "fromPort": 20, "toPort": 25},
+        ]}}), [{"gte": 443, "lte": 443}, {"gte": 20, "lte": 25}]),
         # 옛 호출 방식. 포트가 requestParameters 바로 아래에 있음
         (make_sg_ingress_log(run_id, {
             "ipPermissions": {}, "ipProtocol": "tcp", "fromPort": 22, "toPort": 22,
-        }), [22]),
-        # 모든 프로토콜을 연 기록. 포트가 없어 null로 남음
+        }), [{"gte": 22, "lte": 22}]),
+        # 모든 프로토콜을 연 기록. 원본에 포트가 없어도 전체 범위가 들어감
         (make_sg_ingress_log(run_id, {"ipPermissions": {"items": [
             {"ipProtocol": "-1"},
-        ]}}), None),
+        ]}}), [{"gte": 0, "lte": 65535}]),
     ]
 
     producer = Producer({"bootstrap.servers": KAFKA})

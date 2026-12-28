@@ -15,6 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 // 보안 그룹에 인바운드를 더한 기록의 포트가 dst_port로 옮겨지는지 확인
 class SecurityGroupPortTest {
+    // 기대값으로 쓸 포트 범위 하나를 만듦
+    private static Map<String, Integer> range(int first, int last) {
+        return Map.of("gte", first, "lte", last);
+    }
+
     // 원본 한 건을 ExecuteScript와 Jolt에 차례로 넣고 dst_port를 꺼냄
     private static Object extractPorts(String eventName, String requestParameters) throws Exception {
         String raw = """
@@ -51,8 +56,8 @@ class SecurityGroupPortTest {
     void portsKeepOrderWithoutDuplicates() throws Exception {
 
         // 443이 22보다 먼저 나와야 함 -> 크기순으로 정렬하지 않음
-        // 마지막 udp 443은 앞의 tcp 443과 번호가 같아 한 번만 남음
-        assertEquals(List.of(443, 22), extractPorts("AuthorizeSecurityGroupIngress", """
+        // 마지막 udp 443은 앞의 tcp 443과 범위가 같아 한 번만 남음
+        assertEquals(List.of(range(443, 443), range(22, 22)), extractPorts("AuthorizeSecurityGroupIngress", """
                 {"ipPermissions":{"items":[
                     {"ipProtocol":"tcp","fromPort":443,"toPort":443},
                     {"ipProtocol":"tcp","fromPort":22,"toPort":22},
@@ -63,27 +68,36 @@ class SecurityGroupPortTest {
     @Test
     void oldRequestFormatIsRead() throws Exception {
         // ipPermissions가 비어 있고 포트가 requestParameters 바로 아래에 있음
-        assertEquals(List.of(22), extractPorts("AuthorizeSecurityGroupIngress", """
+        assertEquals(List.of(range(22, 22)), extractPorts("AuthorizeSecurityGroupIngress", """
                 {"ipPermissions":{},"ipProtocol":"tcp","fromPort":22,"toPort":22}"""));
     }
 
-    // 범위로 열면 시작 포트만 들어가는지 확인
+    // 범위로 열면 시작과 끝 포트가 모두 들어가는지 확인
     @Test
-    void rangeUsesFirstPort() throws Exception {
-        // 8000~8080을 열어도 8000 하나만 넣음
-        assertEquals(List.of(8000), extractPorts("AuthorizeSecurityGroupIngress", """
-                {"ipPermissions":{"items":[{"ipProtocol":"tcp","fromPort":8000,"toPort":8080}]}}"""));
+    void rangeKeepsBothEnds() throws Exception {
+        // fromPort 20은 gte에, toPort 25는 lte에 들어가야 함
+        assertEquals(List.of(range(20, 25)), extractPorts("AuthorizeSecurityGroupIngress", """
+                {"ipPermissions":{"items":[{"ipProtocol":"tcp","fromPort":20,"toPort":25}]}}"""));
     }
 
-    // 모든 프로토콜과 ICMP만 있으면 null인지 확인
+    // 모든 프로토콜을 열면 전체 포트 범위가 들어가는지 확인
     @Test
-    void rulesWithoutPortsBecomeNull() throws Exception {
-        // -1은 모든 프로토콜이라 fromPort가 없음
+    void allProtocolsOpenEveryPort() throws Exception {
+        // -1은 원본에 포트가 없어도 모든 포트를 연 것임
+        assertEquals(List.of(range(0, 65535)), extractPorts("AuthorizeSecurityGroupIngress", """
+                {"ipPermissions":{"items":[{"ipProtocol":"-1"}]}}"""));
+    }
+
+    // 넣을 포트가 없으면 null인지 확인
+    @Test
+    void rulesWithoutValidPortsBecomeNull() throws Exception {
         // ICMP의 fromPort 8은 포트가 아니라 ICMP 유형 번호임
+        // 70000은 포트 번호로 쓸 수 없는 값임
         assertNull(extractPorts("AuthorizeSecurityGroupIngress", """
                 {"ipPermissions":{"items":[
-                    {"ipProtocol":"-1"},
-                    {"ipProtocol":"icmp","fromPort":8,"toPort":0}]}}"""));
+                    {"ipProtocol":"icmp","fromPort":8,"toPort":0},
+                    {"ipProtocol":"tcp"},
+                    {"ipProtocol":"tcp","fromPort":70000,"toPort":70000}]}}"""));
     }
 
     // 보안 그룹 규칙을 지우는 기록에서는 포트를 넣지 않는지 확인
