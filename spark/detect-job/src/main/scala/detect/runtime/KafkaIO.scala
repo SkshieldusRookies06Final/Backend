@@ -31,7 +31,10 @@ object KafkaIO {
       .selectExpr("CAST(value AS STRING) AS json")                              // Kafka 메시지 값(바이트)을 문자열 JSON으로 — 뒤쪽 대조기는 이 칸만 본다
 
   /**
-   * 규칙 변경 토픽(`config.commandTopic`)을 `value` 문자열 한 칸으로 연다 — 규칙 변경 신호를 받는 쪽(`DetectJob.main`)이 쓴다.
+   * 규칙 변경 토픽(`config.rulesChangedTopic`)을 `value` 문자열 한 칸으로 연다 — 규칙 변경 신호를 받는 쪽(`DetectJob.main`)이 쓴다.
+   *
+   * 배치당 메시지 수와 메시지당 글자 수에 상한을 둔다(`RuleCommands.MaxMessagesPerBatch` · `MaxMessageChars`) — 받은 값을 드라이버로
+   * 모으므로, 누가 토픽에 많이 · 길게 넣어도 드라이버 메모리가 한없이 늘어 탐지 작업이 멈추지 않게 한다. 넘친 것은 다음 배치들이 읽는다.
    *
    * 체크포인트가 없는 첫 실행은 `latest`부터 읽는다. 시작할 때 규칙을 이미 읽으므로 지난 신호는 필요 없다.
    * 체크포인트가 있으면 꺼져 있던 동안 온 신호부터 이어 읽는다(다시 읽기 한 번이 더 생길 뿐 결과는 같다).
@@ -43,8 +46,9 @@ object KafkaIO {
       .option("subscribe", config.rulesChangedTopic)
       .option("startingOffsets", "latest")
       .option("failOnDataLoss", "false")   // 지워진 구간의 신호 때문에 탐지를 멈추지 않는다 — 신호는 "다시 읽어라"뿐이라 다음 신호 한 번이면 같은 결과가 된다
+      .option("maxOffsetsPerTrigger", RuleCommands.MaxMessagesPerBatch.toString)
       .load()
-      .selectExpr("CAST(value AS STRING) AS value")
+      .selectExpr(s"substring(CAST(value AS STRING), 1, ${RuleCommands.MaxMessageChars + 1}) AS value")   // 상한보다 한 글자 더 — 넘친 것을 알아보게
 
   /**
    * `key` · `value` 칸의 표를 Kafka 토픽 하나로 내보낸다(알림 토픽 · DLQ 둘 다 이 함수로 쓴다).

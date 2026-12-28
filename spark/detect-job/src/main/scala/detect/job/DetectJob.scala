@@ -5,7 +5,7 @@ import detect.loader.{JdbcRuleRowSource, RuleLoader, RuleRefresher}
 import detect.matcher.MinimalMatcher
 import detect.model.RuleSet
 import detect.rule.RuleHashing
-import detect.runtime.{KafkaIO, RuleBroadcaster, RuleCommands, SparkSessions}
+import detect.runtime.{KafkaIO, RuleBroadcaster, RulesChangedWatcher, SparkSessions}
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions._
 import org.apache.spark.sql.streaming.Trigger
@@ -118,13 +118,14 @@ object DetectJob {
     val refresher = new RuleRefresher(loader)
     refresher.start()
 
-    // 규칙 변경 토픽 — rules_changed 신호가 오면 다음 tick에 다시 읽게 한다.
+    // 규칙 변경 토픽 — 메시지가 한 건이라도 오면(모양과 상관없이) 다음 tick에 다시 읽게 한다. 약속한 모양이 아니면 운영 경보를 낸다.
     // 신호 말고는 다시 읽을 길이 없으므로 이 질의가 죽으면 작업 전체를 멈춘다(아래 awaitAnyTermination) — 다시 뜨면 시작할 때 규칙을 읽는다
+    val rulesChangedWatcher = new RulesChangedWatcher(OpsAlarmSink.OperationLog)
     val rulesChangedQuery = KafkaIO.rulesChangedSource(spark, config).writeStream
-      .foreachBatch { (commands: DataFrame, batchId: Long) =>
-        val signals = commands.collect().count(row => RuleCommands.isRulesChanged(row.getString(0)))
-        if (signals > 0) {
-          println(s"[command $batchId] 규칙 변경 신호 ${signals}건 — 규칙을 다시 읽는다")
+      .foreachBatch { (messages: DataFrame, batchId: Long) =>
+        val values = messages.collect().map(_.getString(0)).toSeq   // 배치당 건수 · 글자 수 상한이 있다(KafkaIO.rulesChangedSource)
+        if (rulesChangedWatcher.receive(batchId, values)) {
+          println(s"[rules.changed $batchId] 메시지 ${values.size}건 — 규칙을 다시 읽는다")
           refresher.request()
         }
       }

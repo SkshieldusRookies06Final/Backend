@@ -6,7 +6,7 @@ import detect.loader.{JdbcRuleRowSource, RefreshResult, RuleLoader, RuleRefreshe
 import detect.matcher.MinimalMatcher
 import detect.model.{DetectRule, RawRuleRow, RuleSet}
 import detect.rule.{DetectRuleParser, RuleHashing, RuleSetBuilder}
-import detect.runtime.{RuleBroadcaster, RuleCommands}
+import detect.runtime.{RuleBroadcaster, RuleCommands, RulesChangedWatcher}
 
 import java.lang.reflect.{InvocationHandler, Method, Proxy}
 import java.sql.{Connection, Driver, DriverManager, DriverPropertyInfo, SQLException, Timestamp}
@@ -748,17 +748,76 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     } finally rules.stop()
   }
 
-  "규칙 변경 토픽" should "type 이 rules_changed 인 메시지만 다시 읽기 신호로 본다" in {
+  "규칙 변경 토픽" should "type 이 rules_changed 인 JSON 객체만 약속한 모양으로 본다" in {
     RuleCommands.isRulesChanged("""{"type": "rules_changed"}""") shouldBe true
     RuleCommands.isRulesChanged("""{"type": "rules_changed", "at": "2026-12-19T07:00:00Z", "rule_ids": ["R-001"]}""") shouldBe true
 
-    RuleCommands.isRulesChanged("""{"type": "replay_start"}""") shouldBe false   // 다른 명령은 무시한다
+    RuleCommands.isRulesChanged("""{"type": "replay_start"}""") shouldBe false   // 약속한 모양이 아니다(다시 읽되 경고한다)
     RuleCommands.isRulesChanged("""{"type": 1}""") shouldBe false
     RuleCommands.isRulesChanged("""{"at": "2026-12-19T07:00:00Z"}""") shouldBe false
     RuleCommands.isRulesChanged("""["rules_changed"]""") shouldBe false
     RuleCommands.isRulesChanged("rules_changed") shouldBe false                  // JSON 이 아니다
     RuleCommands.isRulesChanged("") shouldBe false
     RuleCommands.isRulesChanged(null) shouldBe false
+  }
+
+  it should "메시지가 한 건이라도 오면 모양과 상관없이 다시 읽고, 약속한 모양이 아닌 것은 경고용으로 골라 둔다" in {
+    val received = RuleCommands.inspect(Seq(
+      """{"type": "rules_changed", "at": "2026-12-19T07:00:00Z", "rule_ids": ["R-001"]}""",
+      """{"type": "RULES_CHANGED"}""",        // 보내는 쪽의 실수 — 놓치지 않는다
+      "아무 글자",
+      null
+    ))
+    received.count shouldBe 4
+    received.shouldReload shouldBe true
+    received.unexpected shouldBe Vector("""{"type": "RULES_CHANGED"}""", "아무 글자", null)
+
+    RuleCommands.inspect(Seq("아무 글자")).shouldReload shouldBe true                        // 모양이 틀린 것뿐이어도 다시 읽는다
+    RuleCommands.inspect(Seq("""{"type": "rules_changed"}""")).unexpected shouldBe empty   // 약속대로면 경고 없음
+    RuleCommands.inspect(Seq.empty).shouldReload shouldBe false                             // 오지 않으면 읽지 않는다
+  }
+
+  it should "글자 수 상한을 넘는 메시지는 약속한 모양으로 보지 않는다" in {
+    val padded = """{"type": "rules_changed"}""" + (" " * RuleCommands.MaxMessageChars)   // 앞부분만 보면 맞는 JSON 이다
+    RuleCommands.isRulesChanged(padded) shouldBe false
+  }
+
+  it should "경보에 싣는 값은 길면 자르고, 줄바꿈 같은 제어 문자는 글자로 바꾼다(로그 위조 막기)" in {
+    RuleCommands.preview("a" * 300) shouldBe ("a" * 200 + "…")
+    RuleCommands.preview("짧은 값") shouldBe "짧은 값"
+    RuleCommands.preview(null) shouldBe "null"
+    RuleCommands.preview("x\n[ALARM] detect_rules_db_unreachable — 가짜") shouldBe "x\\n[ALARM] detect_rules_db_unreachable — 가짜"
+    RuleCommands.preview("a\r\tb" + 0.toChar + "c" + 0x2028.toChar) shouldBe "a\\r\\tb\\u0000c\\u2028"   // 유니코드 이스케이프는 소스에서 먼저 풀리므로 번호로 만든다
+    RuleCommands.preview("x\ny").contains("\n") shouldBe false   // 진짜 줄바꿈은 남지 않는다
+  }
+
+  "규칙 변경 감시" should "늘 다시 읽게 하고, 약속한 모양이 아닌 메시지가 이어지는 동안 경보는 한 번만 낸다" in {
+    val alarms  = new OpsAlarmSink.TestLog
+    val watcher = new RulesChangedWatcher(alarms)
+    val good    = """{"type": "rules_changed"}"""
+
+    watcher.receive(1L, Seq(good)) shouldBe true
+    alarms.count(RuleCommands.UnexpectedAlarm) shouldBe 0            // 약속대로면 경보 없음
+
+    watcher.receive(2L, Seq("아무 글자")) shouldBe true                 // 모양이 틀려도 다시 읽는다
+    watcher.receive(3L, Seq("또 아무 글자", good)) shouldBe true
+    alarms.count(RuleCommands.UnexpectedAlarm) shouldBe 1            // 이어지는 동안 한 번
+
+    watcher.receive(4L, Seq(good)) shouldBe true                       // 약속대로인 배치 — 구간이 끝난다
+    watcher.receive(5L, Seq("다시 아무 글자")) shouldBe true
+    alarms.count(RuleCommands.UnexpectedAlarm) shouldBe 2            // 새 구간이라 다시 한 번
+
+    watcher.receive(6L, Seq.empty) shouldBe false                      // 오지 않으면 읽지 않는다
+  }
+
+  it should "경보 문구에 건수와 첫 값을 싣되, 값의 줄바꿈은 글자로 바꾼다" in {
+    val alarms = new OpsAlarmSink.TestLog
+    new RulesChangedWatcher(alarms).receive(1L, Seq("x\ny", "z"))
+    val (name, message) = alarms.alarms.head
+    name shouldBe "detect_rules_changed_unexpected"
+    message should include("2건")
+    message should include("x\\ny")
+    message.contains("\n") shouldBe false
   }
 }
 
