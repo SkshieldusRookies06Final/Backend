@@ -52,11 +52,13 @@ public class AlertRepository {
         String where = """
                  WHERE a.status IN (:statuses)
                    AND a.priority IN (:priorities)
+                   AND a.source_type IN (:sourceTypes)
                    AND (a.status <> 'ACK' OR a.assignee_id = :userId)
                 """;
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("statuses", filter.statuses())
                 .addValue("priorities", filter.priorities())
+                .addValue("sourceTypes", filter.sourceTypes())
                 .addValue("userId", userId)
                 .addValue("limit", properties.listLimit());
         Long total = jdbc.queryForObject("SELECT count(*) FROM alerts a" + where, params, Long.class);

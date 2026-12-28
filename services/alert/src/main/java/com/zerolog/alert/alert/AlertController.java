@@ -28,7 +28,8 @@ public class AlertController {
                           @RequestAttribute(UserIdFilter.ATTRIBUTE) String userId) {
         AlertFilter filter = AlertFilter.of(
                 request.getParameterValues("status"),
-                request.getParameterValues("priority"));
+                request.getParameterValues("priority"),
+                request.getParameterValues("source_type"));
         return alerts.findPage(filter, userId);
     }
 

@@ -93,6 +93,16 @@ public final class AlertDb {
         return alert(priority, occurredAt, "R-002", null, "CLOSED", assignee, verdict);
     }
 
+    /** 시험 준비 — 로그 소스(`source_type`)를 바꾼다. 넣을 때는 cloudtrail이다. */
+    public void sourceType(long id, String sourceType) throws SQLException {
+        try (Connection c = admin();
+             PreparedStatement ps = c.prepareStatement("UPDATE alert.alerts SET source_type = ? WHERE id = ?")) {
+            ps.setString(1, sourceType);
+            ps.setLong(2, id);
+            ps.executeUpdate();
+        }
+    }
+
     /** 시험 준비 — 저장 시각(`created_at`)을 바꾼다. 요약의 "최근" 창 밖 알림을 만들 때 쓴다. */
     public void createdAt(long id, Instant at) throws SQLException {
         try (Connection c = admin();

@@ -45,9 +45,19 @@ class AlertErrorTest extends AlertServiceTestBase {
         assertInvalidParam("/alerts?priority=P1&priority=P0");
     }
 
+    /** G-07 결정 32 — 로그 소스도 허용 값(cloudtrail · aws_waf · web)만 받는다. */
+    @Test
+    void invalidSourceTypeIs400() throws Exception {
+        assertInvalidParam("/alerts?source_type=nginx");
+        assertInvalidParam("/alerts?source_type=");
+        assertInvalidParam("/alerts?source_type=AWS_WAF");
+        assertInvalidParam("/alerts?source_type=web&source_type=nginx");
+    }
+
     @Test
     void allowedValuesStill200() throws Exception {
-        assertThat(get("/alerts?status=NEW&status=ACK&status=CLOSED&priority=P1&priority=P2&priority=P3", A).status())
+        assertThat(get("/alerts?status=NEW&status=ACK&status=CLOSED&priority=P1&priority=P2&priority=P3"
+                + "&source_type=cloudtrail&source_type=aws_waf&source_type=web", A).status())
                 .isEqualTo(200);
     }
 
