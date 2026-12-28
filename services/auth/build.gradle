@@ -6,7 +6,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
-    implementation 'org.springframework.security:spring-security-crypto'   // BCrypt만 쓴다. 토큰 확인은 게이트웨이가 한다
+    // 로그인 필터까지 딸려 오는 starter-security 대신 필요한 것만 쓴다. 토큰 확인은 게이트웨이가 한다
+    implementation 'org.springframework.security:spring-security-crypto'          // BCrypt
+    implementation 'org.springframework.security:spring-security-oauth2-jose'     // JWT 서명
     runtimeOnly 'org.postgresql:postgresql'
 }
 

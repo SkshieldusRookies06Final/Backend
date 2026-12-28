@@ -37,3 +37,9 @@ def audit_count(query, client_ip):
     """이 시험의 주소로 남은 감사 기록만 센다."""
     return lambda event: query(
         "SELECT count(*) FROM auth.auth_audit WHERE event = %s AND client_ip = %s", event, client_ip)[0][0]
+
+
+@pytest.fixture
+def login(gateway):
+    return lambda username, password=PASSWORD: gateway.post(
+        "/auth/login", {"username": username, "password": password})
