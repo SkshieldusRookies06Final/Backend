@@ -47,6 +47,13 @@ def _parse_techniques(raw: str | None) -> tuple[str, ...] | None:
     return items or None
 
 
+def _default_skip_waf_block_check() -> bool:
+    raw = os.environ.get("GOTESTWAF_SKIP_WAF_BLOCK_CHECK", "").strip().lower()
+    if raw in ("0", "false", "no"):
+        return False
+    return True
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="gotestwaf-cli",
@@ -118,19 +125,31 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--skip-waf-block-check",
+        dest="skip_waf_block_check",
         action="store_true",
-        default=os.environ.get("GOTESTWAF_SKIP_WAF_BLOCK_CHECK", "").lower() in ("1", "true", "yes"),
-        help="GoTestWAF --skipWAFBlockCheck 옵션 추가",
+        default=_default_skip_waf_block_check(),
+        help="GoTestWAF --skipWAFBlockCheck 옵션 사용 (기본: 켜짐, Count 모드 AWS WAF 대응)",
+    )
+    parser.add_argument(
+        "--no-skip-waf-block-check",
+        dest="skip_waf_block_check",
+        action="store_false",
+        help="GoTestWAF --skipWAFBlockCheck 옵션을 끔",
     )
     parser.add_argument(
         "--blocklist-not-empty",
         action="store_true",
-        help="AWS WAF 차단 목록이 비어 있지 않음을 표시(eval 실행 차단용)",
+        help="AWS WAF 차단 목록이 비어 있지 않음을 표시(eval 실행 즉시 차단)",
+    )
+    parser.add_argument(
+        "--blocklist-check-url",
+        default=os.environ.get("GOTESTWAF_BLOCKLIST_CHECK_URL", ""),
+        help="차단 IP 목록 조회 API URL (선택, eval 실행 전 공백 확인용)",
     )
     parser.add_argument(
         "--techniques",
         default=os.environ.get("GOTESTWAF_TECHNIQUES", ""),
-        help="실행할 기법 쉼표 목록 (미지정 시 G-17a 필수 18개 전체)",
+        help="실행할 기법 쉼표 목록 (미지정 시 GoTestWAF 0.5.11 지원 필수 기법 자동 선택)",
     )
     parser.add_argument(
         "--min-interval-seconds",
@@ -178,7 +197,8 @@ def config_from_args(args: argparse.Namespace) -> IntegrationConfig:
         api_base_url=args.api_base_url,
         token=args.token,
         purpose=args.purpose,
-        blocklist_empty=not args.blocklist_not_empty,
+        blocklist_empty=False if args.blocklist_not_empty else None,
+        blocklist_check_url=(args.blocklist_check_url or "").strip() or None,
         rate=RateLimitConfig(
             send_delay_ms=args.send_delay_ms,
             random_delay_ms=args.random_delay_ms,
@@ -208,6 +228,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"[사전검사/설정 오류] {exc}", file=sys.stderr)
         return 2
     except (ExecutionError, GroundTruthPostError, IntegrationQueryError) as exc:
+        partial_report = getattr(exc, "partial_report", None)
+        if partial_report is not None:
+            rendered_partial = partial_report.to_json()
+            if args.output:
+                Path(args.output).write_text(rendered_partial, encoding="utf-8")
+                print(
+                    f"[부분 결과 저장] 완료된 {partial_report.total_count}건을 {args.output}에 저장했습니다.",
+                    file=sys.stderr,
+                )
+            else:
+                print(rendered_partial)
         print(f"[통합시험 실행 오류] {exc}", file=sys.stderr)
         return 1
 

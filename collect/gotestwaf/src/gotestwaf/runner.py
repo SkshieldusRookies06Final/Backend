@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import math
 import subprocess
 from typing import Callable
 from urllib.parse import urlsplit
@@ -112,12 +113,14 @@ def validate_rate_limit(
     if rate.random_delay_ms < 0:
         raise PreconditionError(f"random_delay_ms는 0 이상이어야 합니다: {rate.random_delay_ms}")
 
-    # randomDelay가 0으로 뽑혀도 RPS 상한을 넘지 않도록 send_delay_ms만으로 상한을 계산한다.
-    effective_rps = (rate.workers * 1000) / rate.send_delay_ms
-    if effective_rps > max_rps:
+    # randomDelay=0 및 GoTestWAF 시작 시 지연 없이 나가는 요청과 1초 창 경계를 포함해 최악 건수를 계산한다.
+    # 예: workers=1, send_delay_ms=550 -> 1 * (ceil(1000/550) + 1) = 3 > 2 (거부)
+    #     workers=1, send_delay_ms=1000 -> 1 * (ceil(1000/1000) + 1) = 2 <= 2 (허용)
+    worst_case_rps = rate.workers * (math.ceil(1000 / rate.send_delay_ms) + 1)
+    if worst_case_rps > max_rps:
         raise PreconditionError(
-            f"요청 속도 상한(초당 {max_rps}건)을 초과합니다: "
-            f"workers={rate.workers}, send_delay_ms={rate.send_delay_ms} (예상 {effective_rps:.2f} rps)"
+            f"요청 속도 상한(초당 {max_rps}건)을 초과할 수 있습니다: "
+            f"workers={rate.workers}, send_delay_ms={rate.send_delay_ms} (최악 1초 창 {worst_case_rps}건)"
         )
 
 

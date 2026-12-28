@@ -58,6 +58,10 @@ class TechniqueRuleMap:
         """필수 시험 사례(required=True) 목록을 반환한다."""
         return [item for item in self.mappings.values() if item.required]
 
+    def supported_required_mappings(self) -> list[TechniqueMapping]:
+        """GoTestWAF 0.5.11에 대응 시험(test_case)이 있는 필수 시험 사례만 반환한다."""
+        return [item for item in self.mappings.values() if item.required and bool(item.test_case)]
+
 
 def _validate_rule_id(rule_id: str) -> str:
     cleaned = (rule_id or "").strip()

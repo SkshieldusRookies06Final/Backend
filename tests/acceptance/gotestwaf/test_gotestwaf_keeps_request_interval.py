@@ -25,13 +25,15 @@ def test_gotestwaf_keeps_request_interval() -> None:
         expected_rules=["R-006"],
     )
 
-    # 1) 초당 2건을 초과하는 속도 옵션은 CLI 조립 단계에서 거부된다.
+    # 1) 초당 2건을 초과할 수 있는 속도 옵션(550ms 포함)은 CLI 조립 단계에서 거부된다.
     with pytest.raises(PreconditionError):
         build_gotestwaf_args(config, RateLimitConfig(send_delay_ms=400, random_delay_ms=400, workers=5))
+    with pytest.raises(PreconditionError):
+        build_gotestwaf_args(config, RateLimitConfig(send_delay_ms=550, random_delay_ms=100, workers=1))
 
-    args = build_gotestwaf_args(config, RateLimitConfig(send_delay_ms=550, random_delay_ms=100, workers=1))
+    args = build_gotestwaf_args(config, RateLimitConfig(send_delay_ms=1000, random_delay_ms=100, workers=1))
     assert "--sendDelay" in args
-    assert "550" in args
+    assert "1000" in args
 
     # 2) 직전 시험 종료 후 120초 이내는 거부되고, 120초 초과 후에는 허용된다.
     finished_at = datetime(2026, 12, 16, 12, 0, 0, tzinfo=timezone.utc)

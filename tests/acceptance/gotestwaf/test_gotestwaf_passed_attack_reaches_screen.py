@@ -54,7 +54,7 @@ def _run_cloud_e2e_mode() -> None:
         token=token,
         purpose=os.environ.get("GOTESTWAF_PURPOSE", "eval").strip(),
         execution_mode=os.environ.get("GOTESTWAF_EXECUTION_MODE", "docker").strip(),
-        skip_waf_block_check=os.environ.get("GOTESTWAF_SKIP_WAF_BLOCK_CHECK", "").lower() in ("1", "true", "yes"),
+        skip_waf_block_check=os.environ.get("GOTESTWAF_SKIP_WAF_BLOCK_CHECK", "true").lower() not in ("0", "false", "no"),
         techniques=techniques,
     )
     report = run_cloud_integration_suite(cfg)
@@ -78,20 +78,21 @@ def test_gotestwaf_passed_attack_reaches_screen() -> None:
     def sim_runner(cmd: list[str]) -> tuple[int, str, str]:
         commands.append(cmd)
         clock.advance(6)
+        event_ts = clock.now().isoformat().replace("+00:00", "Z")
+        events_log.append(
+            {
+                "source_type": "aws_waf",
+                "src_ip": ec2_public_ip,
+                "action": "allow",
+                "@timestamp": event_ts,
+            }
+        )
         return 0, "gotestwaf completed", ""
 
     def sim_gt_sender(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, str]:
         row = json.loads(body.decode("utf-8"))
         gt_records.append(row)
         event_ts = row["ended_at"]
-        events_log.append(
-            {
-                "source_type": "aws_waf",
-                "src_ip": row["target"],
-                "action": "allow",
-                "@timestamp": event_ts,
-            }
-        )
         alerts_log.append(
             {
                 "rule_id": row["expected_rules"][0],
@@ -113,7 +114,7 @@ def test_gotestwaf_passed_attack_reaches_screen() -> None:
         token="analyst-token",
         purpose="eval",
         blocklist_empty=True,
-        rate=RateLimitConfig(send_delay_ms=550, random_delay_ms=100, workers=1),
+        rate=RateLimitConfig(send_delay_ms=1000, random_delay_ms=100, workers=1),
         execution_mode="docker",
         poll_interval_seconds=0.0,
     )
@@ -157,6 +158,7 @@ def test_gotestwaf_passed_attack_reaches_screen() -> None:
             api_base_url="https://soc-api.example.internal",
             token="analyst-token",
             purpose="eval",
+            blocklist_empty=True,
             techniques=("sqli",),
             poll_interval_seconds=0.0,
         ),

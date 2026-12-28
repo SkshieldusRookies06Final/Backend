@@ -9,19 +9,24 @@ from typing import Any
 import pytest
 
 from gotestwaf.cli import build_parser, config_from_args, main as cli_main
+from gotestwaf.ground_truth import GroundTruthPostError
 from gotestwaf.integration import (
+    DEFAULT_LOG_WAIT_SECONDS,
     STATUS_DETECTED,
     STATUS_MISSED,
     STATUS_UNDELIVERED,
     IntegrationConfig,
     IntegrationQueryError,
+    _select_target_mappings,
     extract_matched_rule_ids,
     find_matching_alerts,
     find_matching_waf_allow_events,
+    find_matching_waf_events,
     make_http_alerts_fetcher,
     make_http_events_fetcher,
     run_cloud_integration_suite,
 )
+from gotestwaf.mapping import load_technique_map
 from gotestwaf.runner import (
     GOTESTWAF_DOCKER_IMAGE,
     MIN_RUN_INTERVAL_SECONDS,
@@ -59,9 +64,9 @@ def _base_config(techniques: tuple[str, ...] | None = None) -> IntegrationConfig
         token="analyst-jwt-token",
         purpose="eval",
         blocklist_empty=True,
-        rate=RateLimitConfig(send_delay_ms=550, random_delay_ms=100, workers=1),
+        rate=RateLimitConfig(send_delay_ms=1000, random_delay_ms=100, workers=1),
         execution_mode="docker",
-        log_wait_seconds=30.0,
+        log_wait_seconds=90.0,
         alert_wait_seconds=60.0,
         poll_interval_seconds=0.0,
         max_undelivered_retries=1,
@@ -117,20 +122,21 @@ def test_run_cloud_integration_suite_executes_all_18_required_techniques_3_times
     def fake_runner(command: list[str]) -> tuple[int, str, str]:
         executed_commands.append(command)
         clock.advance(5)
+        occurred = clock.now().isoformat().replace("+00:00", "Z")
+        events_store.append(
+            {
+                "source_type": "aws_waf",
+                "src_ip": "198.51.100.42",
+                "action": "allow",
+                "@timestamp": occurred,
+            }
+        )
         return 0, "ok", ""
 
     def fake_gt_sender(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, str]:
         row = json.loads(body.decode("utf-8"))
         gt_rows.append(row)
         occurred = row["ended_at"]
-        events_store.append(
-            {
-                "source_type": "aws_waf",
-                "src_ip": row["target"],
-                "action": "allow",
-                "@timestamp": occurred,
-            }
-        )
         alerts_store.append(
             {
                 "rule_id": row["expected_rules"][0],
@@ -355,13 +361,16 @@ def test_http_fetchers_build_authenticated_queries_and_handle_errors() -> None:
     alerts_fn = make_http_alerts_fetcher("https://soc.internal/alerts", "tok-1", getter=ok_getter)
 
     assert events_fn("198.51.100.42", start, end) == [{"id": "1"}]
-    assert alerts_fn("198.51.100.42", start, end) == [{"id": "1"}]
+    assert alerts_fn("198.51.100.42", start, end, priorities=("P2",)) == [{"id": "1"}]
     assert "source_type=aws_waf" in captured[0][0]
     # G-08 요청 표에 없는 쿼리(action·start·end)를 보내면 400이다.
     assert "from=2026-12-23" in captured[0][0] and "to=2026-12-23" in captured[0][0]
     assert "action=" not in captured[0][0] and "start=" not in captured[0][0]
     assert captured[0][1]["Authorization"] == "Bearer tok-1"
-    assert "src_ip=198.51.100.42" in captured[1][0]
+    # G-07 GET /alerts는 status와 priority만 공식 지원하고 src_ip·start·end는 무시한다.
+    assert "priority=P2" in captured[1][0]
+    assert "status=NEW" in captured[1][0]
+    assert "src_ip=" not in captured[1][0] and "start=" not in captured[1][0] and "end=" not in captured[1][0]
 
     bad_events_fn = make_http_events_fetcher("https://soc.internal/events", "tok-1", getter=lambda u, h, t: (500, "err"))
     with pytest.raises(IntegrationQueryError):
@@ -434,3 +443,397 @@ def test_command_uses_gotestwaf_case_and_skips_unpaced_prechecks() -> None:
     assert cmd[cmd.index("--testSet") + 1] == "community"
     assert cmd[cmd.index("--testCase") + 1] == "community-sqli"
     assert {"--skipWAFIdentification", "--skipGraphQLCheck", "--skipGRPCCheck"} <= set(cmd)
+
+
+def test_issue1_fails_before_attack_when_token_ip_or_ground_truth_api_not_ready() -> None:
+    """#1: 토큰·출발지 IP 누락 또는 POST /ground-truth 404 시 공격을 0회 보내고 중단한다."""
+    run_calls = 0
+
+    def should_not_run(command: list[str]) -> tuple[int, str, str]:
+        nonlocal run_calls
+        run_calls += 1
+        return 0, "ok", ""
+
+    # 1) 토큰 누락
+    cfg_no_token = IntegrationConfig(
+        target_url="https://juice-alb.example.internal",
+        allowed_target="https://juice-alb.example.internal",
+        source_ip="198.51.100.42",
+        api_base_url="https://soc-api.example.internal",
+        token="",
+        purpose="eval",
+        blocklist_empty=True,
+        techniques=("sqli",),
+    )
+    with pytest.raises(PreconditionError, match="토큰"):
+        run_cloud_integration_suite(cfg_no_token, command_runner=should_not_run)
+
+    # 2) 출발지 IP 누락
+    cfg_no_ip = IntegrationConfig(
+        target_url="https://juice-alb.example.internal",
+        allowed_target="https://juice-alb.example.internal",
+        source_ip="",
+        api_base_url="https://soc-api.example.internal",
+        token="tok",
+        purpose="eval",
+        blocklist_empty=True,
+        techniques=("sqli",),
+    )
+    with pytest.raises(PreconditionError, match="출발지 IP"):
+        run_cloud_integration_suite(cfg_no_ip, command_runner=should_not_run)
+
+    # 3) 검증 데이터 API가 404인 경우 공격 전에 중단
+    with pytest.raises(PreconditionError, match="404"):
+        run_cloud_integration_suite(
+            _base_config(techniques=("sqli",)),
+            command_runner=should_not_run,
+            ground_truth_probe=lambda u, h, b, t: (404, "Not Found"),
+        )
+
+    assert run_calls == 0
+
+
+def test_issue1_preserves_partial_report_when_api_fails_mid_suite(tmp_path) -> None:
+    """#1: 2회차 API 실패 시 1회차 완료 결과가 예외의 partial_report에 보존된다."""
+    clock = FakeClock(datetime(2026, 12, 28, 1, 0, 0, tzinfo=timezone.utc))
+    gt_calls = 0
+
+    def fake_runner(cmd: list[str]) -> tuple[int, str, str]:
+        clock.advance(4)
+        return 0, "ok", ""
+
+    def flaky_gt_sender(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, str]:
+        nonlocal gt_calls
+        gt_calls += 1
+        if gt_calls == 2:
+            return 503, "store down"
+        return 201, '{"id": "gt-1"}'
+
+    with pytest.raises(GroundTruthPostError) as exc_info:
+        run_cloud_integration_suite(
+            _base_config(techniques=("sqli",)),
+            command_runner=fake_runner,
+            ground_truth_sender=flaky_gt_sender,
+            events_fetcher=lambda ip, s, e: [
+                {"source_type": "aws_waf", "src_ip": ip, "action": "allow", "@timestamp": s.isoformat()}
+            ],
+            alerts_fetcher=lambda ip, s, e: [
+                {
+                    "rule_id": "R-006",
+                    "matched_rules": [{"rule_id": "R-006", "priority": "P2", "group": {"src_ip": ip}}],
+                    "occurred_at": s.isoformat(),
+                }
+            ],
+            now_fn=clock.now,
+            sleep_fn=clock.sleep,
+        )
+
+    partial = getattr(exc_info.value, "partial_report", None)
+    assert partial is not None
+    assert partial.total_count == 1
+    assert partial.detected_count == 1
+
+
+def test_issue2_eval_actually_checks_blocklist_before_attack() -> None:
+    """#2: CLI 기본값(blocklist_empty=None)에서 eval 실행 시 차단 목록을 실제 확인해 403·비공백이면 공격 0회로 거부한다."""
+    parser = build_parser()
+    args = parser.parse_args(
+        [
+            "--target-url",
+            "https://juice-alb.example.internal",
+            "--allowed-target",
+            "https://juice-alb.example.internal",
+            "--source-ip",
+            "198.51.100.42",
+            "--api-base-url",
+            "https://soc-api.example.internal",
+            "--token",
+            "tok",
+            "--purpose",
+            "eval",
+            "--techniques",
+            "sqli",
+        ]
+    )
+    cfg = config_from_args(args)
+    assert cfg.blocklist_empty is None  # 옵션을 안 줬다고 True로 가정하지 않는다.
+
+    run_calls = 0
+
+    def should_not_run(cmd: list[str]) -> tuple[int, str, str]:
+        nonlocal run_calls
+        run_calls += 1
+        return 0, "ok", ""
+
+    # 1) 대상 ALB HEAD 프로브가 403을 반환하면 차단 중으로 판단해 거부
+    with pytest.raises(PreconditionError, match="403"):
+        run_cloud_integration_suite(
+            cfg,
+            command_runner=should_not_run,
+            head_probe=lambda url, timeout: (403, "Forbidden"),
+        )
+
+    # 2) 차단 목록 조회 API가 비어 있지 않으면 거부
+    cfg_with_api = IntegrationConfig(
+        **{**cfg.__dict__, "blocklist_check_url": "https://soc-api.example.internal/blocklist"}
+    )
+    with pytest.raises(PreconditionError, match="비어 있지 않습니다"):
+        run_cloud_integration_suite(
+            cfg_with_api,
+            command_runner=should_not_run,
+            blocklist_getter=lambda url, headers, timeout: (200, '{"items": [{"ip": "198.51.100.42"}]}'),
+        )
+
+    assert run_calls == 0
+
+
+def test_issue3_demo_matches_deny_events_and_r010_without_retrying() -> None:
+    """#3: demo 시연은 deny 로그를 정상 도달로 인식하고 R-010 알림으로 3회 모두 성공한다."""
+    clock = FakeClock(datetime(2026, 12, 28, 2, 0, 0, tzinfo=timezone.utc))
+    run_calls = 0
+    gt_rows: list[dict[str, Any]] = []
+
+    def fake_runner(cmd: list[str]) -> tuple[int, str, str]:
+        nonlocal run_calls
+        run_calls += 1
+        clock.advance(4)
+        return 0, "ok", ""
+
+    def fake_gt_sender(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, str]:
+        gt_rows.append(json.loads(body.decode("utf-8")))
+        return 201, f'{{"id": "demo-{len(gt_rows)}"}}'
+
+    demo_cfg = IntegrationConfig(
+        target_url="https://juice-alb.example.internal",
+        allowed_target="https://juice-alb.example.internal",
+        source_ip="198.51.100.42",
+        api_base_url="https://soc-api.example.internal",
+        token="tok",
+        purpose="demo",
+        rate=RateLimitConfig(send_delay_ms=1000, random_delay_ms=100, workers=1),
+        poll_interval_seconds=0.0,
+        techniques=("sqli",),
+    )
+
+    report = run_cloud_integration_suite(
+        demo_cfg,
+        command_runner=fake_runner,
+        ground_truth_sender=fake_gt_sender,
+        events_fetcher=lambda ip, s, e: [
+            {"source_type": "aws_waf", "src_ip": ip, "action": "deny", "@timestamp": s.isoformat()}
+        ],
+        alerts_fetcher=lambda ip, s, e: [
+            {
+                "rule_id": "R-010",
+                "matched_rules": [{"rule_id": "R-010", "priority": "P2", "group": {"src_ip": ip}}],
+                "occurred_at": s.isoformat(),
+            }
+        ],
+        now_fn=clock.now,
+        sleep_fn=clock.sleep,
+    )
+
+    assert report.passed is True
+    assert run_calls == 3  # 재시험 없이 3회만 실행
+    assert len(gt_rows) == 3
+    assert all(row["purpose"] == "demo" and row["expected_rules"] == ["R-010"] for row in gt_rows)
+    assert all(t.status == STATUS_DETECTED and t.retries_used == 0 for t in report.trials)
+
+
+def test_issue4_handles_60s_delayed_log_and_avoids_duplicate_ground_truth_on_retry() -> None:
+    """#4: 기본 대기(90초)로 60초 지연 로그를 수용하고, 미도달 재시험 시 ground_truth는 도달 건만 1회 기록한다."""
+    assert DEFAULT_LOG_WAIT_SECONDS >= 90.0
+
+    # 1) 60초 늦게 도착한 로그를 재시험 없이 1회 도달로 처리
+    clock = FakeClock(datetime(2026, 12, 28, 3, 0, 0, tzinfo=timezone.utc))
+    run_calls = 0
+    gt_calls = 0
+    run_start_times: list[datetime] = []
+
+    def fake_runner(cmd: list[str]) -> tuple[int, str, str]:
+        nonlocal run_calls
+        run_calls += 1
+        run_start_times.append(clock.now())
+        clock.advance(5)
+        return 0, "ok", ""
+
+    def delayed_events(ip: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        # 실행 종료 후 60초가 지나야 로그가 보임
+        if (clock.now() - start).total_seconds() < 65:
+            return []
+        return [{"source_type": "aws_waf", "src_ip": ip, "action": "allow", "@timestamp": start.isoformat()}]
+
+    def count_gt(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, str]:
+        nonlocal gt_calls
+        gt_calls += 1
+        return 201, f'{{"id": "gt-{gt_calls}"}}'
+
+    cfg = IntegrationConfig(
+        target_url="https://juice-alb.example.internal",
+        allowed_target="https://juice-alb.example.internal",
+        source_ip="198.51.100.42",
+        api_base_url="https://soc-api.example.internal",
+        token="tok",
+        purpose="eval",
+        blocklist_empty=True,
+        poll_interval_seconds=10.0,
+        techniques=("sqli",),
+    )
+
+    report = run_cloud_integration_suite(
+        cfg,
+        command_runner=fake_runner,
+        ground_truth_sender=count_gt,
+        events_fetcher=delayed_events,
+        alerts_fetcher=lambda ip, s, e: [
+            {
+                "rule_id": "R-006",
+                "matched_rules": [{"rule_id": "R-006", "priority": "P2", "group": {"src_ip": ip}}],
+                "occurred_at": s.isoformat(),
+            }
+        ],
+        now_fn=clock.now,
+        sleep_fn=clock.sleep,
+    )
+
+    assert report.passed is True
+    assert run_calls == 3  # 60초 지연 로그에 불필요한 재시험 없음
+    assert gt_calls == 3
+
+    # 2) 실제 미도달 후 재시험이 발생해도 미도달 시도는 ground_truth를 기록하지 않아 총 3줄만 기록된다.
+    retry_clock = FakeClock(datetime(2026, 12, 28, 4, 0, 0, tzinfo=timezone.utc))
+    retry_runs = 0
+    retry_gt_calls = 0
+
+    def retry_runner(cmd: list[str]) -> tuple[int, str, str]:
+        nonlocal retry_runs
+        retry_runs += 1
+        retry_clock.advance(4)
+        return 0, "ok", ""
+
+    def retry_gt(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, str]:
+        nonlocal retry_gt_calls
+        retry_gt_calls += 1
+        return 201, f'{{"id": "gt-r-{retry_gt_calls}"}}'
+
+    retry_report = run_cloud_integration_suite(
+        _base_config(techniques=("sqli",)),
+        command_runner=retry_runner,
+        ground_truth_sender=retry_gt,
+        events_fetcher=lambda ip, s, e: (
+            []
+            if retry_runs == 1
+            else [{"source_type": "aws_waf", "src_ip": ip, "action": "allow", "@timestamp": s.isoformat()}]
+        ),
+        alerts_fetcher=lambda ip, s, e: [
+            {
+                "rule_id": "R-006",
+                "matched_rules": [{"rule_id": "R-006", "priority": "P2", "group": {"src_ip": ip}}],
+                "occurred_at": s.isoformat(),
+            }
+        ],
+        now_fn=retry_clock.now,
+        sleep_fn=retry_clock.sleep,
+    )
+
+    assert retry_report.passed is True
+    assert retry_runs == 4  # 1회차 미도달 재시험 1회 포함 총 4회 실행
+    assert retry_gt_calls == 3  # 하지만 검증 데이터는 도달한 3회만 정확히 3줄 기록
+
+
+def test_issue6_defaults_select_supported_techniques_and_enable_skip_waf_block_check() -> None:
+    """#6: 기본 실행 시 GoTestWAF 지원 필수 기법 11개만 선택하고 --skip-waf-block-check를 기본 활성화한다."""
+    loaded = load_technique_map()
+    selected, skipped = _select_target_mappings(loaded, None, gotestwaf_only=True)
+    assert len(selected) == 11
+    assert all(m.test_case for m in selected)
+    assert len(skipped) == 7
+    assert "rfi" in skipped
+
+    parser = build_parser()
+    default_args = parser.parse_args(
+        [
+            "--target-url",
+            "https://juice-alb.example.internal",
+            "--allowed-target",
+            "https://juice-alb.example.internal",
+            "--source-ip",
+            "198.51.100.42",
+            "--api-base-url",
+            "https://soc-api.example.internal",
+            "--token",
+            "tok",
+            "--purpose",
+            "eval",
+        ]
+    )
+    default_cfg = config_from_args(default_args)
+    assert default_cfg.skip_waf_block_check is True
+
+    off_args = parser.parse_args(["--no-skip-waf-block-check"])
+    assert config_from_args(off_args).skip_waf_block_check is False
+
+
+def test_issue7_filters_alerts_by_priority_so_p1_backlog_does_not_hide_p2_alerts() -> None:
+    """#7: P1 알림이 100건 적체되어도 sqli(P2) 조회 시 priority=P2 쿼리로 조회해 알림을 놓치지 않는다."""
+    clock = FakeClock(datetime(2026, 12, 28, 5, 0, 0, tzinfo=timezone.utc))
+    p1_backlog = [
+        {
+            "id": i,
+            "rule_id": "R-011",
+            "priority": "P1",
+            "matched_rules": [{"rule_id": "R-011", "priority": "P1", "group": {"src_ip": "198.51.100.42"}}],
+            "occurred_at": "2026-12-28T05:00:00Z",
+        }
+        for i in range(120)
+    ]
+    p2_alerts: list[dict[str, Any]] = []
+    seen_alert_urls: list[str] = []
+
+    def fake_runner(cmd: list[str]) -> tuple[int, str, str]:
+        clock.advance(4)
+        p2_alerts.append(
+            {
+                "id": 900 + len(p2_alerts),
+                "rule_id": "R-006",
+                "priority": "P2",
+                "matched_rules": [{"rule_id": "R-006", "priority": "P2", "group": {"src_ip": "198.51.100.42"}}],
+                "occurred_at": clock.now().isoformat().replace("+00:00", "Z"),
+            }
+        )
+        return 0, "ok", ""
+
+    def spec_compliant_alerts_api(url: str, headers: dict[str, str], timeout: float) -> tuple[int, str]:
+        """G-07_AlertFeed.md 스펙: priority·status만 보고 P1→P2→P3 순 앞 100건만 반환."""
+        seen_alert_urls.append(url)
+        all_alerts = p1_backlog + p2_alerts
+        if "priority=P2" in url:
+            filtered = [a for a in all_alerts if a["priority"] == "P2"]
+        elif "priority=P1" in url:
+            filtered = [a for a in all_alerts if a["priority"] == "P1"]
+        else:
+            filtered = all_alerts
+        return 200, json.dumps({"items": filtered[:100], "total": len(filtered)})
+
+    alerts_fetcher = make_http_alerts_fetcher(
+        "https://soc-api.example.internal/alerts",
+        "analyst-jwt-token",
+        getter=spec_compliant_alerts_api,
+    )
+
+    report = run_cloud_integration_suite(
+        _base_config(techniques=("sqli",)),
+        command_runner=fake_runner,
+        ground_truth_sender=lambda u, h, b, t: (201, '{"id": "gt"}'),
+        events_fetcher=lambda ip, s, e: [
+            {"source_type": "aws_waf", "src_ip": ip, "action": "allow", "@timestamp": s.isoformat()}
+        ],
+        alerts_fetcher=alerts_fetcher,
+        now_fn=clock.now,
+        sleep_fn=clock.sleep,
+    )
+
+    assert report.passed is True
+    assert report.detected_count == 3
+    assert seen_alert_urls and all("priority=P2" in url for url in seen_alert_urls)
+    assert all("src_ip=" not in url for url in seen_alert_urls)

@@ -29,9 +29,9 @@ def _make_config() -> RunConfig:
 @pytest.mark.parametrize(
     ("workers", "send_delay_ms", "random_delay_ms"),
     [
-        (1, 500, 0),
-        (1, 550, 100),
-        (2, 1000, 50),
+        (1, 1000, 0),
+        (1, 1000, 100),
+        (1, 1500, 200),
     ],
 )
 def test_validate_rate_limit_allows_within_max_rps(
@@ -39,7 +39,7 @@ def test_validate_rate_limit_allows_within_max_rps(
     send_delay_ms: int,
     random_delay_ms: int,
 ) -> None:
-    """초당 최대 2건 이하(경계값 포함) 속도 설정은 통과한다."""
+    """초당 최대 2건 이하(시작 버스트·1초 창 경계 포함) 속도 설정은 통과한다."""
     validate_rate_limit(
         RateLimitConfig(
             send_delay_ms=send_delay_ms,
@@ -53,11 +53,15 @@ def test_validate_rate_limit_allows_within_max_rps(
     ("workers", "send_delay_ms", "random_delay_ms"),
     [
         (1, 499, 200),
+        (1, 500, 0),
+        (1, 550, 100),
+        (1, 999, 100),
         (2, 500, 100),
+        (2, 1000, 50),
         (5, 400, 400),
-        (0, 500, 0),
+        (0, 1000, 0),
         (1, 0, 0),
-        (1, 500, -1),
+        (1, 1000, -1),
     ],
 )
 def test_validate_rate_limit_refuses_exceeding_rps_or_invalid_values(
@@ -95,14 +99,14 @@ def test_build_gotestwaf_args_includes_rate_options_and_validates() -> None:
     """GoTestWAF CLI 인자에 속도 옵션과 대상·기법 옵션이 포함된다."""
     args = build_gotestwaf_args(
         _make_config(),
-        RateLimitConfig(send_delay_ms=600, random_delay_ms=150, workers=1),
+        RateLimitConfig(send_delay_ms=1000, random_delay_ms=150, workers=1),
         skip_waf_block_check=True,
     )
     assert args == [
         "--url",
         "https://alb.example.internal",
         "--sendDelay",
-        "600",
+        "1000",
         "--randomDelay",
         "150",
         "--workers",
