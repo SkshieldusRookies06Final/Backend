@@ -309,6 +309,16 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     ruleSet.rejected.map(_.id).toSet shouldBe Set("R-201", "R-202", "R-203", "R-204", "R-205")
   }
 
+  it should "규칙 한 행을 읽다 예상 못 한 예외가 나도 그 규칙만 뺀다 — DB 불통으로 보지 않는다" in {
+    // 너무 큰 소수 — JSON으로는 읽히지만 십진수로 바꾸다 예외가 난다
+    val hugeValue = "1" + "0" * 400 + ".5"
+    val broken = ruleRow(id = "R-206", condition = s"""{"all": [{"field": "http_status", "op": "equal", "value": $hugeValue}]}""")
+    val ruleSet = RuleSetBuilder.fromRows(Vector(ruleRow(id = "R-002"), broken))
+
+    ruleSet.rules.map(_.id) shouldBe Vector("R-002")
+    ruleSet.rejected.map(_.id) shouldBe Vector("R-206")
+  }
+
   // ---------------------------------------------------------------------------
   // 4. 규칙셋 서명 — 추가 · 수정 · 삭제
   // ---------------------------------------------------------------------------
