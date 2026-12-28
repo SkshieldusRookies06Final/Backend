@@ -37,8 +37,9 @@ from gotestwaf.runner import (
 DEFAULT_LOG_WAIT_SECONDS = 90.0
 DEFAULT_ALERT_WAIT_SECONDS = 60.0
 DEFAULT_POLL_INTERVAL_SECONDS = 2.0
-DEFAULT_MAX_UNDELIVERED_RETRIES = 1
+DEFAULT_MAX_UNDELIVERED_RETRIES = 0
 DEFAULT_HTTP_TIMEOUT_SECONDS = 10.0
+DEFAULT_BLOCKLIST_PROBE_COOLDOWN_SECONDS = 1.1
 
 STATUS_DETECTED = "detected"
 STATUS_MISSED = "missed"
@@ -78,6 +79,7 @@ class IntegrationConfig:
     alerts_endpoint: str | None = None
     ground_truth_endpoint: str | None = None
     http_timeout_seconds: float = DEFAULT_HTTP_TIMEOUT_SECONDS
+    blocklist_probe_cooldown_seconds: float = DEFAULT_BLOCKLIST_PROBE_COOLDOWN_SECONDS
 
     def resolved_events_url(self) -> str:
         if self.events_endpoint and self.events_endpoint.strip():
@@ -516,6 +518,7 @@ def _verify_eval_blocklist_empty(
     blocklist_checker: BlocklistChecker | None = None,
     head_probe: HttpHeadProbe | None = None,
     getter: HttpGetter | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
 ) -> None:
     """평가용(eval) 실행 전 AWS WAF 차단 목록이 비어 있는지 실제로 확인한다."""
     if config.purpose.strip() != "eval":
@@ -557,6 +560,9 @@ def _verify_eval_blocklist_empty(
             "대상 ALB 사전 확인에서 403 차단 응답이 반환되었습니다. "
             "AWS WAF 차단 목록을 비운 뒤 평가용(eval) 시험을 실행하세요."
         )
+    # 차단 확인 요청(1건) 직후 GoTestWAF 초기 요청(2건)이 같은 1초 창에 겹쳐 초당 3건이 되지 않도록 1초 넘게 대기한다.
+    cooldown = max(DEFAULT_BLOCKLIST_PROBE_COOLDOWN_SECONDS, float(config.blocklist_probe_cooldown_seconds))
+    sleep_fn(cooldown)
 
 
 def _probe_ground_truth_endpoint(
@@ -594,6 +600,7 @@ def _validate_integration_readiness(
     fetch_events: EventsFetcher,
     fetch_alerts: AlertsFetcher,
     clock: Callable[[], datetime],
+    sleep_fn: Callable[[float], None] = time.sleep,
     blocklist_checker: BlocklistChecker | None = None,
     head_probe: HttpHeadProbe | None = None,
     blocklist_getter: HttpGetter | None = None,
@@ -636,6 +643,7 @@ def _validate_integration_readiness(
         blocklist_checker=blocklist_checker,
         head_probe=head_probe,
         getter=blocklist_getter,
+        sleep_fn=sleep_fn,
     )
 
     # 실제 HTTP 연동(또는 명시적 probe 주입) 시 공격 전 API 연결·인증·경로를 확인한다.
@@ -770,8 +778,8 @@ def run_cloud_integration_suite(
 
     - 공격을 1건도 보내기 전에 설정·차단 목록·기록/조회 API 준비 상태를 먼저 검증한다.
     - 이전 시험 종료~다음 시작 120초 초과 간격을 매 실행(재시험 포함)마다 강제한다.
-    - WAF 로그(eval/dev는 allow, demo는 deny) 도달을 확인한 경우에만 검증 데이터 1줄을 기록한다.
-    - WAF 로그 미도달 확인 시에만 max_undelivered_retries 한도 내에서 재시험한다.
+    - G-18 명세("실행 한 번에 검증 데이터 한 줄")에 따라 공격 직후 검증 데이터를 즉시 1줄 기록한다.
+    - 기본 max_undelivered_retries는 0이며, 명시적으로 켠 경우에만 WAF 로그 미도달 시 재시험한다.
     - WAF 로그는 도달했으나 기대 규칙 알림이 없으면 재시험하지 않고 미탐(missed)으로 기록한다.
     """
     if config.max_undelivered_retries < 0:
@@ -815,6 +823,7 @@ def run_cloud_integration_suite(
         fetch_events=fetch_events,
         fetch_alerts=fetch_alerts,
         clock=clock,
+        sleep_fn=sleeper,
         blocklist_checker=blocklist_checker,
         head_probe=head_probe,
         blocklist_getter=blocklist_getter,
@@ -865,6 +874,23 @@ def run_cloud_integration_suite(
                     )
                     last_finished_at = exec_result.ended_at
 
+                    # G-18 명세("실행 한 번에 검증 데이터 한 줄"): 공격 직후 즉시 1줄을 기록해
+                    # 로그가 늦게 도착해 뒤늦게 뜬 알림이 G-21에서 오탐·미판정으로 빠지지 않게 한다.
+                    gt_payload = build_ground_truth_payload(
+                        config=run_cfg,
+                        source_ip=config.source_ip,
+                        started_at=exec_result.started_at,
+                        ended_at=exec_result.ended_at,
+                    )
+                    gt_resp = post_ground_truth(
+                        endpoint_url=config.resolved_ground_truth_url(),
+                        token=config.token,
+                        payload=gt_payload,
+                        timeout=config.http_timeout_seconds,
+                        sender=ground_truth_sender,
+                    )
+                    gt_id = str(gt_resp["id"]) if isinstance(gt_resp, dict) and "id" in gt_resp else None
+
                     waf_events = _poll_waf_events(
                         fetch_events,
                         source_ip=config.source_ip,
@@ -891,29 +917,13 @@ def run_cloud_integration_suite(
                             matched_rule_ids=(),
                             status=STATUS_UNDELIVERED,
                             retries_used=retries_used,
-                            ground_truth_id=None,
+                            ground_truth_id=gt_id,
                             reason=f"AWS WAF {expected_action} 로그 미도달 확인(재시험 한도 초과)",
                         )
                         trials.append(outcome)
                         if on_trial_complete is not None:
                             on_trial_complete(outcome)
                         break
-
-                    # WAF 도달이 확인된 실행만 검증 데이터에 1줄 기록해 재시험으로 인한 평가 줄 중복을 막는다.
-                    gt_payload = build_ground_truth_payload(
-                        config=run_cfg,
-                        source_ip=config.source_ip,
-                        started_at=exec_result.started_at,
-                        ended_at=exec_result.ended_at,
-                    )
-                    gt_resp = post_ground_truth(
-                        endpoint_url=config.resolved_ground_truth_url(),
-                        token=config.token,
-                        payload=gt_payload,
-                        timeout=config.http_timeout_seconds,
-                        sender=ground_truth_sender,
-                    )
-                    gt_id = str(gt_resp["id"]) if isinstance(gt_resp, dict) and "id" in gt_resp else None
 
                     matched_alerts, observed_rules = _poll_expected_alerts(
                         fetch_alerts,

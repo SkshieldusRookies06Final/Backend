@@ -11,7 +11,9 @@ import pytest
 from gotestwaf.cli import build_parser, config_from_args, main as cli_main
 from gotestwaf.ground_truth import GroundTruthPostError
 from gotestwaf.integration import (
+    DEFAULT_BLOCKLIST_PROBE_COOLDOWN_SECONDS,
     DEFAULT_LOG_WAIT_SECONDS,
+    DEFAULT_MAX_UNDELIVERED_RETRIES,
     STATUS_DETECTED,
     STATUS_MISSED,
     STATUS_UNDELIVERED,
@@ -587,6 +589,61 @@ def test_issue2_eval_actually_checks_blocklist_before_attack() -> None:
     assert run_calls == 0
 
 
+def test_issue2_blocklist_head_probe_waits_over_1_second_before_attack() -> None:
+    """#2 보완: 차단 확인 HEAD 프로브 직후 1초 넘게 대기한 뒤 GoTestWAF를 시작해 초당 3건 초과를 막는다."""
+    clock = FakeClock(datetime(2026, 12, 28, 2, 30, 0, tzinfo=timezone.utc))
+    probe_time: datetime | None = None
+    first_attack_time: datetime | None = None
+
+    def ok_head_probe(url: str, timeout: float) -> tuple[int, str]:
+        nonlocal probe_time
+        probe_time = clock.now()
+        return 200, ""
+
+    def fake_runner(cmd: list[str]) -> tuple[int, str, str]:
+        nonlocal first_attack_time
+        if first_attack_time is None:
+            first_attack_time = clock.now()
+        clock.advance(4)
+        return 0, "ok", ""
+
+    cfg = IntegrationConfig(
+        target_url="https://juice-alb.example.internal",
+        allowed_target="https://juice-alb.example.internal",
+        source_ip="198.51.100.42",
+        api_base_url="https://soc-api.example.internal",
+        token="tok",
+        purpose="eval",
+        blocklist_empty=None,
+        poll_interval_seconds=0.0,
+        techniques=("sqli",),
+    )
+
+    report = run_cloud_integration_suite(
+        cfg,
+        command_runner=fake_runner,
+        ground_truth_sender=lambda u, h, b, t: (201, '{"id": "gt"}'),
+        events_fetcher=lambda ip, s, e: [
+            {"source_type": "aws_waf", "src_ip": ip, "action": "allow", "@timestamp": s.isoformat()}
+        ],
+        alerts_fetcher=lambda ip, s, e: [
+            {
+                "rule_id": "R-006",
+                "matched_rules": [{"rule_id": "R-006", "priority": "P2", "group": {"src_ip": ip}}],
+                "occurred_at": s.isoformat(),
+            }
+        ],
+        head_probe=ok_head_probe,
+        now_fn=clock.now,
+        sleep_fn=clock.sleep,
+    )
+
+    assert report.passed is True
+    assert probe_time is not None and first_attack_time is not None
+    assert (first_attack_time - probe_time).total_seconds() > 1.0
+    assert clock.slept_seconds[0] >= DEFAULT_BLOCKLIST_PROBE_COOLDOWN_SECONDS
+
+
 def test_issue3_demo_matches_deny_events_and_r010_without_retrying() -> None:
     """#3: demo 시연은 deny 로그를 정상 도달로 인식하고 R-010 알림으로 3회 모두 성공한다."""
     clock = FakeClock(datetime(2026, 12, 28, 2, 0, 0, tzinfo=timezone.utc))
@@ -640,25 +697,23 @@ def test_issue3_demo_matches_deny_events_and_r010_without_retrying() -> None:
     assert all(t.status == STATUS_DETECTED and t.retries_used == 0 for t in report.trials)
 
 
-def test_issue4_handles_60s_delayed_log_and_avoids_duplicate_ground_truth_on_retry() -> None:
-    """#4: 기본 대기(90초)로 60초 지연 로그를 수용하고, 미도달 재시험 시 ground_truth는 도달 건만 1회 기록한다."""
+def test_issue4_handles_delayed_log_and_records_ground_truth_every_run() -> None:
+    """#4 보완: 기본 대기 90초·자동 재시험 0회이며, 로그가 120초 늦어도 공격 3회마다 검증 데이터 3줄이 모두 남는다."""
     assert DEFAULT_LOG_WAIT_SECONDS >= 90.0
+    assert DEFAULT_MAX_UNDELIVERED_RETRIES == 0
 
     # 1) 60초 늦게 도착한 로그를 재시험 없이 1회 도달로 처리
     clock = FakeClock(datetime(2026, 12, 28, 3, 0, 0, tzinfo=timezone.utc))
     run_calls = 0
     gt_calls = 0
-    run_start_times: list[datetime] = []
 
     def fake_runner(cmd: list[str]) -> tuple[int, str, str]:
         nonlocal run_calls
         run_calls += 1
-        run_start_times.append(clock.now())
         clock.advance(5)
         return 0, "ok", ""
 
     def delayed_events(ip: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
-        # 실행 종료 후 60초가 지나야 로그가 보임
         if (clock.now() - start).total_seconds() < 65:
             return []
         return [{"source_type": "aws_waf", "src_ip": ip, "action": "allow", "@timestamp": start.isoformat()}]
@@ -697,48 +752,50 @@ def test_issue4_handles_60s_delayed_log_and_avoids_duplicate_ground_truth_on_ret
     )
 
     assert report.passed is True
-    assert run_calls == 3  # 60초 지연 로그에 불필요한 재시험 없음
+    assert run_calls == 3
     assert gt_calls == 3
 
-    # 2) 실제 미도달 후 재시험이 발생해도 미도달 시도는 ground_truth를 기록하지 않아 총 3줄만 기록된다.
-    retry_clock = FakeClock(datetime(2026, 12, 28, 4, 0, 0, tzinfo=timezone.utc))
-    retry_runs = 0
-    retry_gt_calls = 0
+    # 2) 로그가 120초 늦어 90초 대기에서 미도달이 되어도 자동 재시험(기본 0) 없이 공격은 3회,
+    #    검증 데이터는 실행 직후 즉시 기록되어 3줄이 모두 남는다.
+    late_clock = FakeClock(datetime(2026, 12, 28, 4, 0, 0, tzinfo=timezone.utc))
+    late_runs = 0
+    late_gt_calls = 0
 
-    def retry_runner(cmd: list[str]) -> tuple[int, str, str]:
-        nonlocal retry_runs
-        retry_runs += 1
-        retry_clock.advance(4)
+    def late_runner(cmd: list[str]) -> tuple[int, str, str]:
+        nonlocal late_runs
+        late_runs += 1
+        late_clock.advance(4)
         return 0, "ok", ""
 
-    def retry_gt(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, str]:
-        nonlocal retry_gt_calls
-        retry_gt_calls += 1
-        return 201, f'{{"id": "gt-r-{retry_gt_calls}"}}'
+    def late_gt(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, str]:
+        nonlocal late_gt_calls
+        late_gt_calls += 1
+        return 201, f'{{"id": "gt-late-{late_gt_calls}"}}'
 
-    retry_report = run_cloud_integration_suite(
-        _base_config(techniques=("sqli",)),
-        command_runner=retry_runner,
-        ground_truth_sender=retry_gt,
-        events_fetcher=lambda ip, s, e: (
-            []
-            if retry_runs == 1
-            else [{"source_type": "aws_waf", "src_ip": ip, "action": "allow", "@timestamp": s.isoformat()}]
+    late_report = run_cloud_integration_suite(
+        IntegrationConfig(
+            target_url="https://juice-alb.example.internal",
+            allowed_target="https://juice-alb.example.internal",
+            source_ip="198.51.100.42",
+            api_base_url="https://soc-api.example.internal",
+            token="tok",
+            purpose="eval",
+            blocklist_empty=True,
+            poll_interval_seconds=10.0,
+            techniques=("sqli",),
         ),
-        alerts_fetcher=lambda ip, s, e: [
-            {
-                "rule_id": "R-006",
-                "matched_rules": [{"rule_id": "R-006", "priority": "P2", "group": {"src_ip": ip}}],
-                "occurred_at": s.isoformat(),
-            }
-        ],
-        now_fn=retry_clock.now,
-        sleep_fn=retry_clock.sleep,
+        command_runner=late_runner,
+        ground_truth_sender=late_gt,
+        events_fetcher=lambda ip, s, e: [],
+        alerts_fetcher=lambda ip, s, e: [],
+        now_fn=late_clock.now,
+        sleep_fn=late_clock.sleep,
     )
 
-    assert retry_report.passed is True
-    assert retry_runs == 4  # 1회차 미도달 재시험 1회 포함 총 4회 실행
-    assert retry_gt_calls == 3  # 하지만 검증 데이터는 도달한 3회만 정확히 3줄 기록
+    assert late_report.passed is False
+    assert late_runs == 3  # 기본 max_undelivered_retries=0이므로 6회로 불어나지 않음
+    assert late_gt_calls == 3  # 공격이 나간 3회 모두 검증 데이터 3줄이 기록됨
+    assert all(t.status == STATUS_UNDELIVERED and t.ground_truth_id is not None for t in late_report.trials)
 
 
 def test_issue6_defaults_select_supported_techniques_and_enable_skip_waf_block_check() -> None:
