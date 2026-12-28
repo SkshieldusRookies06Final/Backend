@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 import json
 from typing import Any, Callable
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from gotestwaf.mapping import resolve_expected_rules
@@ -76,8 +76,9 @@ def _default_http_post(url: str, headers: dict[str, str], body: bytes, timeout: 
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         return exc.code, detail
-    except URLError as exc:
-        raise GroundTruthPostError(f"검증 데이터 API 연결 실패({url}): {exc.reason}") from exc
+    # [수정] 응답이 없어 시간 초과(TimeoutError)된 경우도 함께 잡는다. URLError는 OSError에 포함된다.
+    except OSError as exc:
+        raise GroundTruthPostError(f"검증 데이터 API 연결 실패({url}): {getattr(exc, 'reason', exc)}") from exc
 
 
 def post_ground_truth(

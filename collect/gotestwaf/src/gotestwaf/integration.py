@@ -8,7 +8,7 @@ import inspect
 import json
 import time
 from typing import Any, Callable
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -372,8 +372,9 @@ def _default_http_get(url: str, headers: dict[str, str], timeout: float) -> tupl
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         return exc.code, detail
-    except URLError as exc:
-        raise IntegrationQueryError(f"API 연결 실패({url}): {exc.reason}") from exc
+    # [수정] 응답이 없어 시간 초과(TimeoutError)된 경우도 함께 잡는다. URLError는 OSError에 포함된다.
+    except OSError as exc:
+        raise IntegrationQueryError(f"API 연결 실패({url}): {getattr(exc, 'reason', exc)}") from exc
 
 
 def make_http_events_fetcher(
@@ -421,8 +422,9 @@ def _default_http_head(url: str, timeout: float) -> tuple[int, str]:
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         return exc.code, detail
-    except URLError as exc:
-        raise PreconditionError(f"대상 ALB 차단 상태 확인 실패({url}): {exc.reason}") from exc
+    # [수정] 응답이 없어 시간 초과(TimeoutError)된 경우도 함께 잡는다. URLError는 OSError에 포함된다.
+    except OSError as exc:
+        raise PreconditionError(f"대상 ALB 차단 상태 확인 실패({url}): {getattr(exc, 'reason', exc)}") from exc
 
 
 def make_http_alerts_fetcher(
