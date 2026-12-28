@@ -2,6 +2,8 @@ package detect.rule
 
 import java.time.Instant
 
+import scala.util.control.NonFatal
+
 import detect.model.{DetectRule, RawRuleRow, RuleSet}
 
 /** 날것 행들이 검증을 거친 후, 규칙행이 되어 규칙셋으로 만들어지는 곳. */
@@ -22,9 +24,13 @@ object RuleSetBuilder {
     rows.foreach { row =>
       if (isThreshold(row)) thresholds += row
       else
-        DetectRuleParser.fromRow(row) match {
+        // 예상 못 한 예외도 그 행만 뺀다 — 밖으로 새면 규칙 전체를 못 읽고, `RuleLoader`가 DB 불통으로 잘못 알린다
+        try DetectRuleParser.fromRow(row) match {
           case Right(rule)   => valid += rule
           case Left(reasons) => rejected += DetectRule.RejectedRule(RuleSet.rowId(row), reasons)
+        } catch {
+          case NonFatal(e) =>
+            rejected += DetectRule.RejectedRule(RuleSet.rowId(row), Vector(s"규칙을 읽다 예외가 났다: ${e.getClass.getSimpleName}"))
         }
     }
     RuleSet(
