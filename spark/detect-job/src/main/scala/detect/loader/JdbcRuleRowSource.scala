@@ -22,6 +22,9 @@ final class JdbcRuleRowSource(settings: DbSettings) extends RuleRowSource {
     props.setProperty("password", settings.password)
     props.setProperty("connectTimeout", settings.connectTimeoutSeconds.toString)
     props.setProperty("loginTimeout", settings.connectTimeoutSeconds.toString)
+    // 답이 끊긴 채 끝없이 기다리지 않게 한다(기본값은 무한) — 여기서 멈추면 규칙 갱신이 경보도 없이 멈춘다.
+    // 질의 제한(setQueryTimeout)보다 길게 두어 평소에는 질의 제한이 먼저 걸린다. 단위는 초.
+    props.setProperty("socketTimeout", (settings.connectTimeoutSeconds * 2).toString)
     props.setProperty("ApplicationName", "detect-engine")
 
     var connection: Connection = null

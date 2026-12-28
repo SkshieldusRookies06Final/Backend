@@ -192,6 +192,20 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     )
   }
 
+  it should "답이 끊겨도 끝없이 기다리지 않게 소켓 제한을 질의 제한보다 길게 건다" in {
+    Seq(5, 300).foreach { seconds =>
+      val fake = new FakeJdbc(Vector.empty)
+      FakeJdbc.next.set(() => fake.connection)
+      new JdbcRuleRowSource(DbSettings("jdbc:fake:detect-rules", "detect_job", "secret", seconds)).readRows()
+
+      val props = FakeJdbc.lastInfo.get()
+      props.getProperty("connectTimeout") shouldBe seconds.toString
+      props.getProperty("loginTimeout") shouldBe seconds.toString
+      fake.queryTimeout shouldBe Some(seconds)
+      props.getProperty("socketTimeout") shouldBe (seconds * 2).toString   // 0(무한)이 아니고, 질의 제한보다 길다
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // 2. 읽기 전용
   // ---------------------------------------------------------------------------
@@ -831,9 +845,12 @@ private object FakeJdbc {
   val next: AtomicReference[() => Connection] =
     new AtomicReference[() => Connection](() => throw new SQLException("가짜 커넥션이 준비되지 않았다"))
 
+  /** 마지막 `getConnection`이 받은 접속 옵션. */
+  val lastInfo: AtomicReference[Properties] = new AtomicReference[Properties](new Properties())
+
   private val driver: Driver = new Driver {
     override def connect(url: String, info: Properties): Connection =
-      if (acceptsURL(url)) next.get()() else null
+      if (acceptsURL(url)) { lastInfo.set(info); next.get()() } else null
     override def acceptsURL(url: String): Boolean = url != null && url.startsWith("jdbc:fake:")
     override def getPropertyInfo(url: String, info: Properties): Array[DriverPropertyInfo] = Array.empty
     override def getMajorVersion: Int = 1
@@ -854,6 +871,7 @@ private final class FakeJdbc(initial: Vector[Map[String, Any]]) {
   @volatile var autoCommit: Option[Boolean]    = None
   @volatile var rolledBack: Boolean            = false
   @volatile var closed: Boolean                = false
+  @volatile var queryTimeout: Option[Int]      = None
   val executedSql: mutable.ArrayBuffer[String] = mutable.ArrayBuffer.empty
 
   private val loader = classOf[FakeJdbc].getClassLoader
@@ -889,6 +907,7 @@ private final class FakeJdbc(initial: Vector[Map[String, Any]]) {
               if (args != null && args.length == 1 && args(0).isInstanceOf[String])
                 executedSql += args(0).asInstanceOf[String]
               resultSet
+            case "setQueryTimeout" => queryTimeout = Some(args(0).asInstanceOf[Int]); null
             case "isClosed" => Boolean.box(false)
             case _          => defaultValue(method)
           }
