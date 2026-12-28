@@ -11,25 +11,15 @@ import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 import ConditionEvaluator.Verdict
 
 
-/**
- * 최소 대조기 — 이벤트 하나를 규칙판 전체에 대어 보고, 걸리면 알림 JSON 한 줄을 만든다.
- *
- * - 처음 맞은 규칙에서 멈추지 않고 모든 규칙에 대어 본다(멀티 라벨). 알림은 이벤트당 한 건이다.
- * - 규칙 하나의 판정은 `ConditionEvaluator`(T-002)가 한다. 필드 없음은 `on_missing`(T-003), 평가 오류는 `ruleError`로 돌려
- *   DLQ로 보낸다(T-004).
- */
-object MinimalMatcher {
-
+/** 최소 대조기 — 이벤트 하나를 규칙판 전체에 대어 보고, 걸리면 알림 JSON 한 줄을 만든다. */
+  object MinimalMatcher {
 
   final case class RuleMatch(ruleId: String, priority: String, groupName: String, groupValue: String, engine: String)
     extends Serializable
 
   final case class RuleFailure(ruleId: String, reason: String) extends Serializable
 
-
-  /**
-   * 이벤트 하나의 대조 결과. 걸린 규칙뿐 아니라 나머지 갈래도 남겨 "왜 안 걸렸나"를 되짚을 수 있게 한다.
-   */
+  /** 이벤트 하나의 대조 결과. 걸린 규칙뿐 아니라 나머지 갈래도 남겨 "왜 안 걸렸나"를 되짚을 수 있게 한다. */
   final case class EventEvaluation(
     eventId: String,                    // detection_id의 재료
     sourceType: String,                 // 로그 소스(cloudtrail · aws_waf · web)
@@ -46,20 +36,12 @@ object MinimalMatcher {
     def isAlert: Boolean = matched.nonEmpty
   }
 
-  /**
-   * 걸린 규칙 하나 — UDF가 돌려주는 복합 타입의 항목이다(G06a-T-002 제약 — `{rule_id, priority, group}`).
-   * 차례는 `MatchedRules`를 따른다(맨 앞이 대표 규칙).
-   */
+  /** 걸린 규칙 하나 - UDF 복합 타입의 항목
+   * 차례는 `MatchedRules`를 따른다(맨 앞이 대표 규칙). */
   final case class MatchedRule(ruleId: String, priority: String, groupName: String, groupValue: String)
 
   /**
    * 이벤트 하나를 대조한 결과 — 평가 UDF가 Spark에 돌려주는 구조체(`struct`)다.
-   *
-   * - `alert`: 걸린 규칙이 있으면 `alerts.new`에 쓸 탐지 결과 JSON, 없으면 null
-   * - `alertKey`: `alert`의 Kafka 키(`대표 규칙 번호|그룹 값`). `alert`가 있을 때만 있다
-   * - `ruleError`: 평가 오류가 있으면 사유(규칙 번호: 이유), 없으면 null — 있으면 그 이벤트를 `RULE_ERROR` DLQ로 보낸다(T-004)
-   * - `sourceType`: 이벤트의 `source_type` — DLQ 메시지의 키. 이벤트를 읽을 수 없거나 값이 없으면 null
-   * - `matched`: 걸린 규칙 목록(규칙 번호 순)
    *
    * 키를 여기서 만드는 이유: 이벤트를 이미 한 번 읽었으니, Spark 쪽에서 알림 JSON이나 원본 이벤트를
    * `get_json_object`로 다시 파싱하지 않게 하려는 것이다. 알림 JSON의 모양이 바뀌어도 키는 영향을 받지 않는다.
