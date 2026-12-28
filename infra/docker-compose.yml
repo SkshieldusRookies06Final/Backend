@@ -53,6 +53,17 @@ services:
       web: { condition: service_started }
     healthcheck: *actuator
 
+  # ML 서비스(G-36). ml 레포를 이 레포 옆에 받아 둔다(폴더/backend · 폴더/ml).
+  # 모델 파일은 저장소에 올리지 않는다. 기본 위치는 ml/models/model_bundle.joblib, 다른 곳이면 ML_MODEL_DIR에 폴더를 적는다.
+  ml-service:
+    build: ../../ml
+    volumes: ["${ML_MODEL_DIR:-../../ml/models}:/app/models:ro"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   # 인수조건 시험 컨테이너. 평소에는 뜨지 않는다(--profile test).
   test:
     profiles: ["test"]
