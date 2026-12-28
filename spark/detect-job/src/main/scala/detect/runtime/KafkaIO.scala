@@ -45,7 +45,7 @@ object KafkaIO {
       .option("kafka.bootstrap.servers", config.kafkaBootstrap)
       .option("subscribe", config.rulesChangedTopic)
       .option("startingOffsets", "latest")
-      .option("failOnDataLoss", "false")   // 지워진 구간의 신호 때문에 탐지를 멈추지 않는다 — 신호는 "다시 읽어라"뿐이라 다음 신호 한 번이면 같은 결과가 된다
+      .option("failOnDataLoss", "false")   // 지워진 신호 때문에 탐지를 멈추지 않는다 — 신호가 지워질 만큼 오래 꺼져 있었으면 다시 뜰 때 DB에서 규칙 전체를 읽으므로 잃는 것이 없다
       .option("maxOffsetsPerTrigger", RuleCommands.MaxMessagesPerBatch.toString)
       .load()
       .selectExpr(s"substring(CAST(value AS STRING), 1, ${RuleCommands.MaxMessageChars + 1}) AS value")   // 상한보다 한 글자 더 — 넘친 것을 알아보게

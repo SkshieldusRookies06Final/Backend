@@ -39,7 +39,6 @@ object DetectJob {
       throw new IllegalStateException("규칙을 아직 한 번도 읽지 못했다")
     )
 
-    // 
     val (broadcastRules, redeployed) = broadcaster.acquire(ruleSet)
     val detectedAtMillis = System.currentTimeMillis()
 
