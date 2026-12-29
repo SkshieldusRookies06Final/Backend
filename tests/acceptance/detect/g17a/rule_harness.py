@@ -211,18 +211,21 @@ def evaluate_condition(node: dict[str, Any], event: dict[str, Any]) -> EvalResul
         return EvalResult("Matched")
 
     if "any" in node:
+        first_failed: EvalResult | None = None
         saw_not_matched = False
         first_missing: EvalResult | None = None
         for child in node["any"]:
             res = evaluate_condition(child, event)
             if res.verdict == "Matched":
                 return res
-            if res.verdict == "Failed":
-                return res
-            if res.verdict == "NotMatched":
+            if res.verdict == "Failed" and first_failed is None:
+                first_failed = res
+            elif res.verdict == "NotMatched":
                 saw_not_matched = True
             elif res.verdict == "Missing" and first_missing is None:
                 first_missing = res
+        if first_failed is not None:
+            return first_failed
         if saw_not_matched:
             return EvalResult("NotMatched")
         return first_missing or EvalResult("Missing")
@@ -231,9 +234,10 @@ def evaluate_condition(node: dict[str, Any], event: dict[str, Any]) -> EvalResul
 
 
 def evaluate_event(rules: list[SeedRule], event: dict[str, Any]) -> dict[str, Any]:
-    """모든 규칙에 이벤트를 대조해 G-06b 형식의 matched_rules와 대표 규칙을 돌려준다."""
+    """모든 규칙에 이벤트를 대조해 G-06b 형식의 matched_rules·skipped·errors를 돌려준다."""
     source_type = event.get("source_type")
     matched: list[dict[str, Any]] = []
+    skipped: list[str] = []
     errors: list[tuple[str, str]] = []
 
     for rule in rules:
@@ -250,8 +254,13 @@ def evaluate_event(rules: list[SeedRule], event: dict[str, Any]) -> dict[str, An
                     "group": {"name": rule.group_by, "value": group_val},
                 }
             )
+        elif res.verdict == "Missing":
+            if rule.on_missing == "skip":
+                skipped.append(rule.id)
+            else:
+                errors.append((rule.id, f"지원하지 않는 on_missing 정책: {rule.on_missing}"))
         elif res.verdict == "Failed":
             errors.append((rule.id, res.detail))
 
     matched.sort(key=lambda item: (PRIORITY_RANK[item["priority"]], item["rule_id"]))
-    return {"matched_rules": matched, "errors": errors}
+    return {"matched_rules": matched, "skipped": skipped, "errors": errors}
