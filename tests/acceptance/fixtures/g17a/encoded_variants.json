@@ -149,6 +149,42 @@
       "expected_rule_id": "R-024",
       "url_path": "/redirect",
       "url_query": "to=https://github.com/juice-shop/juice-shop.evil.example"
+    },
+    {
+      "name": "OS Cmd $IFS 구분(;cat$IFS/etc/hosts)",
+      "expected_rule_id": "R-011",
+      "url_path": "/",
+      "url_query": "q=;cat$IFS/etc/hosts"
+    },
+    {
+      "name": "OS Cmd ${IFS} 구분(;cat${IFS})",
+      "expected_rule_id": "R-011",
+      "url_path": "/",
+      "url_query": "q=;cat${IFS}"
+    },
+    {
+      "name": "OS Cmd 인코딩 주석 종료(%3Bid%23)",
+      "expected_rule_id": "R-011",
+      "url_path": "/",
+      "url_query": "q=%3Bid%23"
+    },
+    {
+      "name": "OS Cmd 인코딩 리다이렉트(%3Bcat%3C/etc/hosts)",
+      "expected_rule_id": "R-011",
+      "url_path": "/",
+      "url_query": "q=%3Bcat%3C/etc/hosts"
+    },
+    {
+      "name": "XSS %20 뒤 인코딩 핸들러(%3Cimg%20src%3Dx%20onerror%3Dprompt%281%29%3E)",
+      "expected_rule_id": "R-007",
+      "url_path": "/",
+      "url_query": "q=%3Cimg%20src%3Dx%20onerror%3Dprompt%281%29%3E"
+    },
+    {
+      "name": "XSS %20 뒤 svg onload(%3Csvg%20onload%3D)",
+      "expected_rule_id": "R-007",
+      "url_path": "/",
+      "url_query": "q=%3Csvg%20onload%3D1%3E"
     }
   ],
   "normals": [
