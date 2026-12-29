@@ -24,3 +24,5 @@ __pycache__/
 .env
 .env.secrets
 *.log
+# 인수 시험의 호스트 제어 폴더(tests/acceptance/alert/run_with_host.sh)
+tests/acceptance/alert/.control/
