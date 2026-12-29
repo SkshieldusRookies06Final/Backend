@@ -171,6 +171,17 @@ final class DetectEmitSpec extends AnyFlatSpec with Matchers with BeforeAndAfter
     fieldNames(runBatch(Vector(AdminPathRule), Seq(noQuery)).head.alert) shouldBe RequiredFields ++ Set("http_method", "url_path")
   }
 
+  it should "url_query의 민감한 값은 가려서 싣는다 — 키 이름과 나머지 값은 그대로고, 규칙은 가리기 전 값으로 판정한다" in {
+    val tokenRule = AdminPathRule.copy(id = "R-901",
+      conditionText = """{"all": [{"field": "url_query", "op": "contains", "value": "s3cret"}]}""")
+    val login = event("evt-mask", "aws_waf") { n =>
+      n.put("http_method", "GET"); n.put("url_path", "/login")
+      n.put("url_query", "q=apple&password=s3cret&Access-Token=abc&email=a@b.c&page=2")
+    }
+    val alert = runBatch(Vector(tokenRule), Seq(login)).head.alert       // 알림이 나왔다 = 원래 값으로 대조했다
+    alert.get("url_query").asText() shouldBe "q=apple&password=***&Access-Token=***&email=***&page=2"
+  }
+
   // ---------------------------------------------------------------------------
   // 3. detected_at — 쓰기 직전의 시각
   // ---------------------------------------------------------------------------
