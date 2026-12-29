@@ -56,18 +56,15 @@ def query():
 def events():
     """검색 시험의 이벤트 넣기(G08a-T-002). 시험마다 앞서 `events-*`를 비운다.
 
-    지우기는 로컬 컴포즈의 시험용 Elasticsearch에서만 한다. 클라우드 · 공유 주소면 지우지 않고 시험을 모두 멈춘다.
+    로컬 컴포즈의 시험용 Elasticsearch에서만 한다. 그곳인지 확인하지 못하면 지우지 않고 시험을 모두 멈춘다.
     """
-    from .search.events import EventStore, UnsafeElasticsearch, is_test_address
+    from .search.events import EventStore, UnsafeElasticsearch
 
     store = EventStore()
-    if not is_test_address(store.url):
-        pytest.exit("시험용 Elasticsearch가 아니라 지우지 않고 멈춘다: %s" % store.url,
-                    returncode=pytest.ExitCode.USAGE_ERROR)
-    if not store.reachable():
-        pytest.fail("Elasticsearch에 닿지 못함: %s" % store.url)
     try:
+        if not store.reachable():
+            pytest.fail("컴포즈의 Elasticsearch에 닿지 못함")
         store.reset()
-    except UnsafeElasticsearch as e:  # 위에서 막지만 reset도 스스로 막는다
+    except UnsafeElasticsearch as e:
         pytest.exit(str(e), returncode=pytest.ExitCode.USAGE_ERROR)
     return store
