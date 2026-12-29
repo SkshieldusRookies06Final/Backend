@@ -17,17 +17,17 @@ from pathlib import Path
 import sys
 from typing import Sequence
 
-from gotestwaf.integration import (
+from gotestwaf.ground_truth import GroundTruthPostError
+from gotestwaf.integration import run_cloud_integration_suite
+from gotestwaf.mapping import MappingError
+from gotestwaf.models import (
     DEFAULT_ALERT_WAIT_SECONDS,
     DEFAULT_LOG_WAIT_SECONDS,
     DEFAULT_MAX_UNDELIVERED_RETRIES,
     DEFAULT_POLL_INTERVAL_SECONDS,
     IntegrationConfig,
     IntegrationQueryError,
-    run_cloud_integration_suite,
 )
-from gotestwaf.ground_truth import GroundTruthPostError
-from gotestwaf.mapping import MappingError
 from gotestwaf.runner import (
     DEFAULT_RANDOM_DELAY_MS,
     DEFAULT_SEND_DELAY_MS,

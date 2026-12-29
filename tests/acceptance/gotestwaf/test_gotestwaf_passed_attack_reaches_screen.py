@@ -14,12 +14,8 @@ import json
 import os
 from typing import Any
 
-from gotestwaf.integration import (
-    STATUS_DETECTED,
-    STATUS_MISSED,
-    IntegrationConfig,
-    run_cloud_integration_suite,
-)
+from gotestwaf.integration import run_cloud_integration_suite
+from gotestwaf.models import STATUS_DETECTED, STATUS_MISSED, IntegrationConfig
 from gotestwaf.runner import GOTESTWAF_DOCKER_IMAGE, MIN_RUN_INTERVAL_SECONDS, RateLimitConfig
 
 

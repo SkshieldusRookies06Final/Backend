@@ -10,7 +10,15 @@ import pytest
 
 from gotestwaf.cli import build_parser, config_from_args, main as cli_main
 from gotestwaf.ground_truth import GroundTruthPostError
-from gotestwaf.integration import (
+from gotestwaf.integration import _select_target_mappings, run_cloud_integration_suite
+from gotestwaf.mapping import load_technique_map
+from gotestwaf.matching import (
+    extract_matched_rule_ids,
+    find_matching_alerts,
+    find_matching_waf_allow_events,
+    find_matching_waf_events,
+)
+from gotestwaf.models import (
     DEFAULT_BLOCKLIST_PROBE_COOLDOWN_SECONDS,
     DEFAULT_LOG_WAIT_SECONDS,
     DEFAULT_MAX_UNDELIVERED_RETRIES,
@@ -19,16 +27,7 @@ from gotestwaf.integration import (
     STATUS_UNDELIVERED,
     IntegrationConfig,
     IntegrationQueryError,
-    _select_target_mappings,
-    extract_matched_rule_ids,
-    find_matching_alerts,
-    find_matching_waf_allow_events,
-    find_matching_waf_events,
-    make_http_alerts_fetcher,
-    make_http_events_fetcher,
-    run_cloud_integration_suite,
 )
-from gotestwaf.mapping import load_technique_map
 from gotestwaf.runner import (
     GOTESTWAF_DOCKER_IMAGE,
     MIN_RUN_INTERVAL_SECONDS,
@@ -37,6 +36,7 @@ from gotestwaf.runner import (
     RunConfig,
     build_execution_command,
 )
+from gotestwaf.soc_api import make_http_alerts_fetcher, make_http_events_fetcher
 
 
 class FakeClock:
