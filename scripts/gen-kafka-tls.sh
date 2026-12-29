@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Git Bash가 -subj의 /CN=…을 Windows 경로로 바꾸지 않게 한다
+export MSYS2_ARG_CONV_EXCL='/CN'
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 CERT_DIR="$ROOT_DIR/infra/certs"
