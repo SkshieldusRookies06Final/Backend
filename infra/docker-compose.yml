@@ -53,6 +53,63 @@ services:
       web: { condition: service_started }
     healthcheck: *actuator
 
+  # Kafka의 뼈대는 G-01의 것이다. G-01이 아직 비어 있어 G-07a가 알림 처리 작업에 드는 만큼 먼저 넣었다(G07a-T-002).
+  # 지금은 컴포즈 안쪽 리스너(INTERNAL · 평문)만 있다. 바깥 리스너(SSL — G-01 "컴포즈의 Kafka 설정 둘")는 G-01이 더한다.
+  kafka:
+    image: apache/kafka:4.3.2
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # 토픽은 기동 절차가 만든다(02-2_Topics.md)
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data       # 볼륨을 붙인 경로(G-01 "컴포즈의 Kafka 설정 둘")
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  # 토픽을 만들고 끝난다. 지금은 알림 처리 작업이 쓰는 둘만 만든다. 토픽 여덟 전부는 G-01이 맡는다.
+  kafka-init:
+    image: apache/kafka:4.3.2
+    depends_on:
+      kafka: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        for t in alerts.new logs.dlq.post-normalize; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$t" --partitions 3 --replication-factor 1
+        done
+
+  # 알림 처리 작업(G-07a · G-07b). 알림 서비스와 같은 이미지를 따로 띄우고 알림 저장만 켠다(ADR-176).
+  # 메시지를 PostgreSQL 연결 하나로 하나씩 저장한다(연결 풀 1). 목록 · 요약 · 스트림 컨테이너에서는 켜지 않는다.
+  alert-save:
+    build: { context: .., dockerfile: services/alert/Dockerfile }
+    env_file: [../.env, ../.env.secrets]
+    environment:
+      ALERT_DB_URL: jdbc:postgresql://postgres:5432/zerolog
+      ALERT_SAVE_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 1
+      MANAGEMENT_HEALTH_DB_ENABLED: "false"   # 헬스 확인이 저장용 연결 하나를 나눠 쓰지 않게 한다
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    healthcheck: *actuator
+
   # 인수조건 시험 컨테이너. 평소에는 뜨지 않는다(--profile test).
   test:
     profiles: ["test"]
@@ -61,10 +118,13 @@ services:
     environment:
       GATEWAY_URL: http://gateway:8080
       PGHOST: postgres
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     volumes:
       - ../tests/acceptance:/tests:ro   # 시험을 고쳐도 다시 빌드하지 않는다
     depends_on:
       gateway: { condition: service_healthy }
+      alert-save: { condition: service_healthy }
 
 volumes:
   postgres-data:
+  kafka-data:

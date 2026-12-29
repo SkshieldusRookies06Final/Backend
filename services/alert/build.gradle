@@ -4,10 +4,13 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    // 알림 처리 작업이 alerts.new를 읽고 정규화 후 DLQ에 쓴다(G-07a · G-07b — ADR-176)
+    implementation 'org.springframework.boot:spring-boot-starter-kafka'
     runtimeOnly 'org.postgresql:postgresql'
 
     // 실제 PostgreSQL 17을 컨테이너로 띄워 시험한다(Docker 필요)
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-kafka'
 }

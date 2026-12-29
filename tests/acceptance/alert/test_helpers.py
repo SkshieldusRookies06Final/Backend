@@ -4,7 +4,7 @@ import re
 import psycopg2
 import pytest
 
-from .conftest import REQUIRED, detection
+from .conftest import ALERTS_TOPIC, REQUIRED, detection, end_offsets
 
 
 def test_helper_detection_has_required_nine():
@@ -39,3 +39,14 @@ def test_helper_reset_empties_tables(alert_db):
     alert_db.insert()
     alert_db.reset()
     assert alert_db.count() == 0 and alert_db.history_count() == 0
+
+
+def test_helper_put_waits_until_consumed(alert_db, alert_topic, dlq):
+    before = end_offsets(ALERTS_TOPIC)
+    m = detection()
+    part, off = alert_topic.put(m)
+    assert off >= before[part]
+    alert_topic.wait_consumed()
+    assert alert_topic.committed()[part] >= off + 1
+    assert alert_db.count("detection_id = %s", m["detection_id"]) == 1
+    assert dlq.records(wait=0.5) == []
