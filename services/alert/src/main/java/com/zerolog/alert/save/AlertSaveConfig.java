@@ -8,21 +8,27 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.CommonErrorHandler;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.Acknowledgment;
+import org.springframework.util.backoff.FixedBackOff;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * 알림 처리 작업을 켠다(`alert.save.enabled=true` — ADR-176). 목록 · 요약 · 스트림 파드에서는 이 설정이 없다.
  *
- * <p>메시지 하나를 끝낸 뒤(저장 · 중복)에만 그 오프셋을 커밋한다(`ack-mode: manual_immediate`).
+ * <p>메시지 하나를 끝낸 뒤(저장 · 중복 · DLQ)에만 그 오프셋을 커밋한다(`ack-mode: manual_immediate`).
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "alert.save", name = "enabled", havingValue = "true")
 public class AlertSaveConfig {
 
     @Bean
-    AlertSaveJob alertSaveJob(JdbcTemplate jdbc, ObjectMapper json, MlProbabilityClient probability) {
-        return new AlertSaveJob(new AlertSaveStore(jdbc), json, probability);
+    AlertSaveJob alertSaveJob(JdbcTemplate jdbc, KafkaTemplate<String, String> kafka, ObjectMapper json,
+                              AlertSaveProperties properties, MlProbabilityClient probability) {
+        DlqSender dlq = new KafkaDlqSender(kafka, json, properties.dlqTopic());
+        return new AlertSaveJob(new AlertSaveStore(jdbc), dlq, json, probability);
     }
 
     /**
@@ -43,6 +49,17 @@ public class AlertSaveConfig {
                                             ObjectMapper json, JdbcTemplate jdbc) {
         ProbabilityStore store = new ProbabilityStore(jdbc);
         return new MlProbabilityClient(ml.url(), ml.timeout(), mlProbabilityExecutor, json, store::save);
+    }
+
+    /**
+     * DLQ로 보내지 못해 리스너가 던지면, 오프셋을 커밋하지 않은 채 그 메시지로 되돌아가 1초 뒤에 다시 다룬다.
+     * 횟수 제한이 없다 — 기본 오류 처리기처럼 몇 번 뒤 건너뛰고 커밋하면 그 탐지 결과를 잃는다.
+     */
+    @Bean
+    CommonErrorHandler alertSaveErrorHandler() {
+        DefaultErrorHandler handler = new DefaultErrorHandler(new FixedBackOff(1000L, FixedBackOff.UNLIMITED_ATTEMPTS));
+        handler.setCommitRecovered(false);
+        return handler;
     }
 
     @Bean

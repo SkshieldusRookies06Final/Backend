@@ -26,6 +26,7 @@ class AlertSaveProbabilityTest {
     }
 
     final List<Asked> asked = new ArrayList<>();
+    final List<String[]> dlq = new ArrayList<>();
     AlertSaveJob job;
 
     @BeforeEach
@@ -35,7 +36,8 @@ class AlertSaveProbabilityTest {
     }
 
     AlertSaveJob newJob(ProbabilityRequester requester) {
-        return new AlertSaveJob(new AlertSaveStore(SERVICE), JSON, requester);
+        return new AlertSaveJob(new AlertSaveStore(SERVICE), (k, o, r) -> dlq.add(new String[]{k, o, r}), JSON,
+                requester);
     }
 
     long onlyAlertId() {
@@ -76,7 +78,16 @@ class AlertSaveProbabilityTest {
     }
 
     @Test
-    void 요청이_던져도_알림은_저장된다() {
+    void 형식이_틀리면_요청하지_않는다() {
+        ObjectNode bad = message(detectionId(104));
+        bad.remove("detection_id");
+        assertThat(job.handle("t-0@0", bad.toString())).isEqualTo(AlertSaveJob.Outcome.INVALID);
+
+        assertThat(asked).isEmpty();
+    }
+
+    @Test
+    void 요청이_던져도_알림은_저장되고_DLQ로_가지_않는다() {
         AlertSaveJob throwing = newJob((id, m) -> {
             throw new IllegalStateException("ML 없음");
         });
@@ -85,6 +96,7 @@ class AlertSaveProbabilityTest {
                 .isEqualTo(AlertSaveJob.Outcome.SAVED);
 
         assertThat(ADMIN.queryForObject("SELECT count(*) FROM alert.alerts", Long.class)).isEqualTo(1);
+        assertThat(dlq).isEmpty();
     }
 
     @Test

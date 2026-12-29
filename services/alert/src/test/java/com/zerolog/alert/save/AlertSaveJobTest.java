@@ -1,9 +1,12 @@
 package com.zerolog.alert.save;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zerolog.alert.AlertDb;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,7 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 알림 처리 작업의 메시지 하나(G07a-T-002). 실제 PostgreSQL 17에 `alert_service`로 붙는다.
+ * 알림 처리 작업의 메시지 하나(G07a-T-002 · G07b-T-001). 실제 PostgreSQL 17에 `alert_service`로 붙는다.
+ * DLQ는 가짜로 바꿔 무엇을 보냈는지 센다.
  */
 class AlertSaveJobTest {
 
@@ -34,12 +38,20 @@ class AlertSaveJobTest {
     static final JdbcTemplate ADMIN = new JdbcTemplate(
             new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
 
+    final List<String[]> sent = new ArrayList<>();
+    boolean dlqDown;
     AlertSaveJob job;
 
     @BeforeEach
     void setUp() throws Exception {
         DB.reset();
-        job = new AlertSaveJob(new AlertSaveStore(SERVICE), JSON);
+        DlqSender dlq = (key, original, reason) -> {
+            if (dlqDown) {
+                throw new DlqSender.DlqSendException("브로커 없음", null);
+            }
+            sent.add(new String[]{key, original, reason});
+        };
+        job = new AlertSaveJob(new AlertSaveStore(SERVICE), dlq, JSON);
     }
 
     static String detectionId(int n) {
@@ -47,16 +59,8 @@ class AlertSaveJobTest {
     }
 
     static ObjectNode message(String detectionId) {
-        ObjectNode m = JSON.createObjectNode();
+        ObjectNode m = DetectionCheckTest.message();
         m.put("detection_id", detectionId);
-        m.put("rule_id", "R-002");
-        m.put("engine", "simple");
-        m.put("source_type", "cloudtrail");
-        m.put("priority", "P1");
-        m.set("group", JSON.valueToTree(Map.of("cloud_account", "123456789012")));
-        m.set("matched_rules", JSON.createArrayNode().add("R-002"));
-        m.put("occurred_at", "2026-12-22T01:02:03Z");
-        m.put("detected_at", "2026-12-22T01:02:05.123Z");
         return m;
     }
 
@@ -88,6 +92,7 @@ class AlertSaveJobTest {
         assertThat(history.get("from_status")).isNull();
         assertThat(history.get("to_status")).isEqualTo("NEW");
         assertThat(history.get("changed_by")).isEqualTo("SYSTEM");
+        assertThat(sent).isEmpty();
     }
 
     @Test
@@ -115,5 +120,25 @@ class AlertSaveJobTest {
 
         assertThat(ADMIN.queryForObject("SELECT count(*) FROM alert.alerts", Long.class)).isEqualTo(1);
         assertThat(ADMIN.queryForObject("SELECT count(*) FROM alert.alert_history", Long.class)).isEqualTo(1);
+        assertThat(sent).isEmpty();
+    }
+
+    @Test
+    void 형식이_틀리면_다시_시도하지_않고_DLQ로_보낸다() {
+        ObjectNode bad = message(detectionId(5));
+        bad.remove("detection_id");
+
+        assertThat(job.handle("t-0@0", bad.toString())).isEqualTo(AlertSaveJob.Outcome.INVALID);
+
+        assertThat(sent).hasSize(1);
+        assertThat(sent.getFirst()).containsExactly("cloudtrail", bad.toString(), "ALERT_INVALID");
+        assertThat(ADMIN.queryForObject("SELECT count(*) FROM alert.alerts", Long.class)).isZero();
+    }
+
+    @Test
+    void DLQ로_보내지_못하면_던진다_오프셋을_커밋하지_않게() {
+        dlqDown = true;
+        assertThatThrownBy(() -> job.handle("t-0@0", "not json"))
+                .isInstanceOf(DlqSender.DlqSendException.class);
     }
 }
