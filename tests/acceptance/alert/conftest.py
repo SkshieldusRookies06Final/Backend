@@ -279,6 +279,57 @@ class Host:
         assert self._ask("start", service) == 0, f"{service}를 올리지 못했다"
 
 
+# ---------------------------------------------------------------- 흉내 ML 서버 (G07a-T-004)
+
+class MlMock:
+    """흉내 ML 서버(ml_mock.py)에 응답을 정해 두고, 받은 요청을 읽는다.
+
+    알림 처리 작업은 ml_service_url로 이 서버를 부른다(컴포즈 시험 프로필 — ML_SERVICE_URL=http://ml-mock:8000).
+    """
+
+    def __init__(self, url):
+        self.url = url.rstrip("/")
+
+    def _call(self, method, path, body=None):
+        import requests  # 시험 컨테이너에 있다(requirements.txt)
+        r = requests.request(method, self.url + path, json=body, timeout=5)
+        r.raise_for_status()
+        return r.json()
+
+    def reset(self):
+        self._call("POST", "/_mock/reset")
+
+    def script(self, *responses):
+        """차례로 돌려줄 응답. 하나는 {"status": 200, "body": {...}, "delay": 초}."""
+        self._call("POST", "/_mock/script", {"responses": list(responses)})
+
+    def requests(self):
+        """받은 POST /predict 요청들. body는 받은 문자열 그대로다."""
+        return self._call("GET", "/_mock/requests")
+
+    def wait_requests(self, n, timeout=15):
+        """요청이 n건 올 때까지 기다린다."""
+        until = time.monotonic() + timeout
+        while True:
+            got = self.requests()
+            if len(got) >= n:
+                return got
+            if time.monotonic() > until:
+                raise AssertionError(f"{timeout}초 안에 흉내 ML 서버가 받은 요청이 {n}건이 되지 않았다 — {len(got)}건")
+            time.sleep(0.3)
+
+
+@pytest.fixture
+def ml_mock():
+    """흉내 ML 서버. 시험마다 기록과 정해 둔 응답을 비우고 시작한다."""
+    mock = MlMock(os.environ.get("ML_MOCK_URL", "http://ml-mock:8000"))
+    try:
+        mock.reset()
+    except Exception as e:  # 컴포즈 시험 프로필의 ml-mock이 없으면 이 시험은 돌릴 수 없다
+        raise AssertionError(f"흉내 ML 서버({mock.url})에 닿지 못했다 — 컴포즈 시험 프로필의 ml-mock 확인: {e}")
+    return mock
+
+
 @pytest.fixture
 def alert_db():
     """알림 테이블 도우미. 시험마다 두 테이블을 비우고 시작한다."""

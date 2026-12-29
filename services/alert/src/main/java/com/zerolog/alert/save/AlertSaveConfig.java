@@ -1,5 +1,7 @@
 package com.zerolog.alert.save;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -19,8 +21,28 @@ import tools.jackson.databind.ObjectMapper;
 public class AlertSaveConfig {
 
     @Bean
-    AlertSaveJob alertSaveJob(JdbcTemplate jdbc, ObjectMapper json) {
-        return new AlertSaveJob(new AlertSaveStore(jdbc), json);
+    AlertSaveJob alertSaveJob(JdbcTemplate jdbc, ObjectMapper json, MlProbabilityClient probability) {
+        return new AlertSaveJob(new AlertSaveStore(jdbc), json, probability);
+    }
+
+    /**
+     * 정탐 확률 응답을 받아 저장하는 스레드 하나(G07a-T-004). 리스너 스레드와 따로 돌아 응답을 기다리지 않는다.
+     * 저장은 같은 연결 풀(크기 1)을 쓰므로 알림 저장과 동시에 쓰지 않고 차례를 기다린다.
+     */
+    @Bean(destroyMethod = "shutdown")
+    ExecutorService mlProbabilityExecutor() {
+        return Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "ml-probability");
+            t.setDaemon(true);
+            return t;
+        });
+    }
+
+    @Bean
+    MlProbabilityClient mlProbabilityClient(MlProperties ml, ExecutorService mlProbabilityExecutor,
+                                            ObjectMapper json, JdbcTemplate jdbc) {
+        ProbabilityStore store = new ProbabilityStore(jdbc);
+        return new MlProbabilityClient(ml.url(), ml.timeout(), mlProbabilityExecutor, json, store::save);
     }
 
     @Bean

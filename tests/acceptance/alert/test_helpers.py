@@ -50,3 +50,44 @@ def test_helper_put_waits_until_consumed(alert_db, alert_topic, dlq):
     assert alert_topic.committed()[part] >= off + 1
     assert alert_db.count("detection_id = %s", m["detection_id"]) == 1
     assert dlq.records(wait=0.5) == []
+
+
+def test_helper_ml_mock_scripts_and_records():
+    """흉내 ML 서버(G07a-T-004): 정해 둔 응답을 차례로 돌려주고, 늦게 답하고, 받은 본문을 그대로 기록한다."""
+    import socket
+    import threading
+    import time
+
+    import requests
+
+    from . import ml_mock
+    from .conftest import MlMock
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    threading.Thread(target=ml_mock.serve, args=(port,), daemon=True).start()
+    mock = MlMock(f"http://127.0.0.1:{port}")
+    for _ in range(50):
+        try:
+            mock.reset()
+            break
+        except requests.ConnectionError:
+            time.sleep(0.1)
+
+    mock.script({"status": 500, "body": {"error": "x"}},
+                {"status": 200, "body": {"probability": 0.87}},
+                {"status": 200, "body": {"probability": 0.1}, "delay": 1.5})
+    url = f"http://127.0.0.1:{port}/predict"
+    body = '{"detection_id": "a",  "engine":"simple"}'  # 공백까지 그대로 기록되는지 본다
+    assert requests.post(url, data=body, headers={"Content-Type": "application/json"}, timeout=5).status_code == 500
+    assert requests.post(url, data=body, headers={"Content-Type": "application/json"}, timeout=5).json() == {"probability": 0.87}
+    with pytest.raises(requests.Timeout):
+        requests.post(url, data=body, headers={"Content-Type": "application/json"}, timeout=0.5)
+    assert requests.post(url, data=body, timeout=5).status_code == 503  # 다 떨어지면 ML이 없는 것처럼
+
+    got = mock.wait_requests(4)
+    assert [r["body"] for r in got] == [body] * 4
+    assert got[0]["path"] == "/predict" and got[0]["content_type"] == "application/json"
+    mock.reset()
+    assert mock.requests() == []

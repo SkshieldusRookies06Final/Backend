@@ -39,6 +39,10 @@ alert:
   save:
     enabled: ${ALERT_SAVE_ENABLED:false}
     topic: alerts.new
+  # 정탐 확률 요청(G07a-T-004 · ADR-177 · ADR-178). 알림 처리 작업을 켠 파드만 쓴다
+  ml:
+    url: ${ML_SERVICE_URL:http://ml-service:8000}   # ml_service_url(G-36)
+    timeout: 3s                                     # ml_predict_timeout_seconds — 다시 시도하지 않는다
 
 management:
   endpoints:
