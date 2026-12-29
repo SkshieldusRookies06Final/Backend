@@ -26,6 +26,7 @@ public class AlertStreamHub {
         emitter.onCompletion(() -> emitters.remove(emitter));
         emitter.onTimeout(() -> emitters.remove(emitter));
         emitter.onError(e -> emitters.remove(emitter));
+        send(emitter, SseEmitter.event().comment(" ping")); // 첫 줄을 보내야 응답 헤더가 나가 화면이 연결된 것을 안다
         return emitter;
     }
 
