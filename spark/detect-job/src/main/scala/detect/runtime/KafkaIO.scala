@@ -36,7 +36,8 @@ object KafkaIO {
    * 배치당 메시지 수와 메시지당 글자 수에 상한을 둔다(`RuleCommands.MaxMessagesPerBatch` · `MaxMessageChars`) — 받은 값을 드라이버로
    * 모으므로, 누가 토픽에 많이 · 길게 넣어도 드라이버 메모리가 한없이 늘어 탐지 작업이 멈추지 않게 한다. 넘친 것은 다음 배치들이 읽는다.
    *
-   * 체크포인트가 없는 첫 실행은 `latest`부터 읽는다. 시작할 때 규칙을 이미 읽으므로 지난 신호는 필요 없다.
+   * 체크포인트가 없는 첫 실행은 `earliest`부터 읽는다. `latest`면 규칙을 읽은 뒤 이 질의가 뜨기 전에 온 신호를 놓친다.
+   * 지난 신호까지 읽어도 "다시 읽어라"뿐이라 결과는 같다.
    * 체크포인트가 있으면 꺼져 있던 동안 온 신호부터 이어 읽는다(다시 읽기 한 번이 더 생길 뿐 결과는 같다).
    */
   def rulesChangedSource(spark: SparkSession, config: DetectConfig): DataFrame =
@@ -44,7 +45,7 @@ object KafkaIO {
       .format("kafka")
       .option("kafka.bootstrap.servers", config.kafkaBootstrap)
       .option("subscribe", config.rulesChangedTopic)
-      .option("startingOffsets", "latest")
+      .option("startingOffsets", "earliest")
       .option("failOnDataLoss", "false")   // 지워진 신호 때문에 탐지를 멈추지 않는다 — 신호가 지워질 만큼 오래 꺼져 있었으면 다시 뜰 때 DB에서 규칙 전체를 읽으므로 잃는 것이 없다
       .option("maxOffsetsPerTrigger", RuleCommands.MaxMessagesPerBatch.toString)
       .load()
