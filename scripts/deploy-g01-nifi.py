@@ -213,8 +213,9 @@ def main():
         })
 
     existing = api("GET", "/flow/process-groups/root")["processGroupFlow"]["flow"]
-    if existing.get("processors"):
-        print("[SKIP] root 프로세스 그룹에 이미 프로세서가 있습니다.")
+    # G-04 · G-05 흐름은 프로세스 그룹으로 올라온다. 그룹만 있어도 임시 흐름을 만들지 않는다.
+    if existing.get("processors") or existing.get("processGroups"):
+        print("[SKIP] root에 이미 흐름(프로세서 또는 프로세스 그룹)이 있습니다.")
         return
 
     ca_pem = (ROOT / "infra" / "certs" / "ca.crt").read_text(encoding="utf-8")
@@ -270,15 +271,15 @@ def main():
         "PublishNormalized",
         "org.apache.nifi.kafka.processors.PublishKafka",
         840, -100,
-        {"Kafka Connection Service": kafka_cs["id"], "Topic Name": "logs.normalized", "Kafka Key": "${kafka.key}"},
-        auto_term=["success", "failure"],
+        {"Kafka Connection Service": kafka_cs["id"], "Topic Name": "logs.normalized", "Kafka Key": "${kafka.key}", "Transactions Enabled": "false"},
+        auto_term=["success"],
     )
     p_pub_predlq = create_proc(
         "PublishPreDLQ",
         "org.apache.nifi.kafka.processors.PublishKafka",
         840, 140,
-        {"Kafka Connection Service": kafka_cs["id"], "Topic Name": "logs.dlq.pre-normalize", "Kafka Key": "${source_type}"},
-        auto_term=["success", "failure"],
+        {"Kafka Connection Service": kafka_cs["id"], "Topic Name": "logs.dlq.pre-normalize", "Kafka Key": "${source_type}", "Transactions Enabled": "false"},
+        auto_term=["success"],
     )
     p_consume_norm = create_proc(
         "ConsumeNormalized",
@@ -304,8 +305,8 @@ def main():
         "PublishPostDLQ",
         "org.apache.nifi.kafka.processors.PublishKafka",
         840, 380,
-        {"Kafka Connection Service": kafka_cs["id"], "Topic Name": "logs.dlq.post-normalize", "Kafka Key": "${kafka.key}"},
-        auto_term=["success", "failure"],
+        {"Kafka Connection Service": kafka_cs["id"], "Topic Name": "logs.dlq.post-normalize", "Kafka Key": "${kafka.key}", "Transactions Enabled": "false"},
+        auto_term=["success"],
     )
 
     connect(p_consume_raw["id"], p_norm["id"], ["success"])
@@ -313,6 +314,9 @@ def main():
     connect(p_norm["id"], p_pub_predlq["id"], ["failure"])
     connect(p_consume_norm["id"], p_es_put["id"], ["success"])
     connect(p_es_put["id"], p_pub_postdlq["id"], ["failure"])
+    # Kafka에 쓰지 못한 건은 버리지 않고 성공할 때까지 같은 프로세서가 다시 쓴다(G-04 명세).
+    for pub in (p_pub_norm, p_pub_predlq, p_pub_postdlq):
+        connect(pub["id"], pub["id"], ["failure"])
 
     api("PUT", "/flow/process-groups/root", {"id": "root", "state": "RUNNING", "disconnectedNodeAcknowledged": False})
     print("[OK] G-01 최소 뼈대 프로세서 7개 시작 완료")
