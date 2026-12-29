@@ -17,7 +17,7 @@ object DetectJob {
   type AlertWrite = (DataFrame, Long) => Unit
   type DlqWrite = (DataFrame, Long) => Unit
 
-  // kafka.dql용 오류 영역, 오류 이유
+  // kafka.dlq용 오류 영역, 오류 이유
   val DlqStage: String      = "detect"
   val RuleErrorCode: String = "RULE_ERROR"
 
