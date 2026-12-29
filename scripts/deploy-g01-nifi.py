@@ -256,7 +256,7 @@ def main():
             "Group ID": "nifi-g01-raw",
             "Topic Format": "names",
             "Topics": "logs.raw.trail",
-            "auto.offset.reset": "latest",
+            "auto.offset.reset": "earliest",
             "Processing Strategy": "FLOW_FILE",
         },
     )
@@ -289,7 +289,7 @@ def main():
             "Group ID": "nifi-g01-es",
             "Topic Format": "names",
             "Topics": "logs.normalized",
-            "auto.offset.reset": "latest",
+            "auto.offset.reset": "earliest",
             "Processing Strategy": "FLOW_FILE",
         },
     )
