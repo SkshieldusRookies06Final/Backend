@@ -169,8 +169,7 @@ import ConditionEvaluator.Verdict
     val head    = ordered.head
 
     val root = mapper.createObjectNode()
-    // detection_id = sha256(event_id | 걸린 규칙 번호 정렬) — 다시 처리해도 같은 값이라 G-07이 중복을 버린다
-    root.put("detection_id", RuleHashing.detectionId(evaluation.eventId, ordered.map(_.ruleId)))
+    root.put("detection_id", DetectionId.forEvent(evaluation.eventId, ordered.map(_.ruleId)))
     root.put("rule_id", head.ruleId)
     root.put("engine", head.engine)   // 걸릴 때 규칙에서 함께 담아 둔 값 — 알림마다 규칙판을 다시 훑지 않는다
     root.put("source_type", evaluation.sourceType)

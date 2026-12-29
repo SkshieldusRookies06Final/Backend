@@ -3,7 +3,7 @@ package detect
 import detect.alarm.OpsAlarmSink
 import detect.job.DetectJob
 import detect.loader.{RuleLoader, RuleRefresher, RuleRowSource}
-import detect.matcher.{MatchedRules, MinimalMatcher}
+import detect.matcher.{DetectionId, MatchedRules, MinimalMatcher}
 import detect.matcher.MinimalMatcher.RuleMatch
 import detect.model.RawRuleRow
 import detect.rule.{RuleHashing, RuleSetBuilder}
@@ -131,7 +131,7 @@ final class DetectMatchedRulesSpec extends AnyFlatSpec with Matchers with Before
 
   "detection_id" should "차례(위험 등급 순)와 상관없이 규칙 번호 오름차순으로 계산한다" in {
     val alert = alertOf(Vector(row("R-000", "P2", ConsoleLoginRule, groupBy = "src_ip"), row("R-002", "P1", RootUse)), cloudtrail("e-4"))
-    alert.get("detection_id").asText() shouldBe RuleHashing.detectionId("e-4", Vector("R-000", "R-002"))
+    alert.get("detection_id").asText() shouldBe DetectionId.forEvent("e-4", Vector("R-000", "R-002"))
     alert.get("detection_id").asText() shouldBe RuleHashing.sha256Hex("e-4|R-000,R-002")
   }
 

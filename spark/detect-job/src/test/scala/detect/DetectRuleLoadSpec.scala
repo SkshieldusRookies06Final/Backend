@@ -3,7 +3,7 @@ import detect.alarm.OpsAlarmSink
 import detect.config.DbSettings
 import detect.job.{BatchOutcome, DetectJob}
 import detect.loader.{JdbcRuleRowSource, RefreshResult, RuleLoader, RuleRefresher, RuleRowSource}
-import detect.matcher.MinimalMatcher
+import detect.matcher.{DetectionId, MinimalMatcher}
 import detect.model.{DetectRule, RawRuleRow, RuleSet}
 import detect.rule.{DetectRuleParser, RuleHashing, RuleSetBuilder}
 import detect.runtime.{RuleBroadcaster, RuleCommands, RulesChangedWatcher}
@@ -527,7 +527,7 @@ final class DetectRuleLoadSpec extends AnyFlatSpec with Matchers with BeforeAndA
     val alert = parsedAlert(MinimalMatcher.alertJson(evaluation).get)
     alert.get("matched_rules").size() shouldBe 3
     alert.get("engine").asText() shouldBe "simple" // 대표 규칙의 engine — 걸릴 때 함께 담아 둔 값
-    alert.get("detection_id").asText() shouldBe RuleHashing.detectionId("evt-1", Vector("R-002", "R-900", "R-901"))
+    alert.get("detection_id").asText() shouldBe DetectionId.forEvent("evt-1", Vector("R-002", "R-900", "R-901"))
     alert.get("event_id") shouldBe null // 근거 이벤트의 식별자는 알림에 싣지 않는다
   }
 
