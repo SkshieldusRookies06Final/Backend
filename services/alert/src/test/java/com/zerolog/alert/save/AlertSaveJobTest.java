@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zerolog.alert.AlertDb;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,8 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 알림 처리 작업의 메시지 하나(G07a-T-002 · G07b-T-001). 실제 PostgreSQL 17에 `alert_service`로 붙는다.
- * DLQ는 가짜로 바꿔 무엇을 보냈는지 센다.
+ * 알림 처리 작업의 메시지 하나(G07a-T-002 · G07b-T-001 · G07b-T-002). 실제 PostgreSQL 17에 `alert_service`로 붙는다.
+ * DLQ와 기다리기는 가짜로 바꿔 무엇을 보냈는지 · 얼마나 기다렸는지 센다.
  */
 class AlertSaveJobTest {
 
@@ -39,6 +43,7 @@ class AlertSaveJobTest {
             new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
 
     final List<String[]> sent = new ArrayList<>();
+    final List<Duration> slept = new ArrayList<>();
     boolean dlqDown;
     AlertSaveJob job;
 
@@ -51,7 +56,13 @@ class AlertSaveJobTest {
             }
             sent.add(new String[]{key, original, reason});
         };
-        job = new AlertSaveJob(new AlertSaveStore(SERVICE), dlq, JSON);
+        job = new AlertSaveJob(new AlertSaveStore(SERVICE), dlq, JSON,
+                List.of(Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(4)), slept::add);
+    }
+
+    @AfterEach
+    void dropFailTrigger() {
+        ADMIN.execute("DROP TRIGGER IF EXISTS fail_history ON alert.alert_history");
     }
 
     static String detectionId(int n) {
@@ -132,7 +143,42 @@ class AlertSaveJobTest {
 
         assertThat(sent).hasSize(1);
         assertThat(sent.getFirst()).containsExactly("cloudtrail", bad.toString(), "ALERT_INVALID");
+        assertThat(slept).isEmpty();
         assertThat(ADMIN.queryForObject("SELECT count(*) FROM alert.alerts", Long.class)).isZero();
+    }
+
+    @Test
+    void 저장이_계속_실패하면_세_번_다시_시도한_뒤_DLQ로_보낸다() {
+        failHistory();
+        String m = message(detectionId(6)).toString();
+
+        assertThat(job.handle("t-0@0", m)).isEqualTo(AlertSaveJob.Outcome.SAVE_FAILED);
+
+        assertThat(slept).containsExactly(Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(4));
+        assertThat(ADMIN.queryForObject("SELECT nextval('alert.fail_history_calls')", Long.class))
+                .as("저장 시도 횟수 + 1").isEqualTo(5);
+        assertThat(sent).hasSize(1);
+        assertThat(sent.getFirst()).containsExactly("cloudtrail", m, "ALERT_SAVE_FAILED");
+        // 이력이 실패하면 알림도 남지 않는다(한 문장)
+        assertThat(ADMIN.queryForObject("SELECT count(*) FROM alert.alerts", Long.class)).isZero();
+    }
+
+    @Test
+    void 다시_시도_사이에_풀리면_저장된다() {
+        failHistory();
+        AlertSaveJob healing = new AlertSaveJob(new AlertSaveStore(SERVICE), (k, o, r) -> sent.add(new String[]{k, o, r}),
+                JSON, List.of(Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(4)), d -> {
+                    slept.add(d);
+                    if (slept.size() == 2) {
+                        dropFailTrigger();
+                    }
+                });
+
+        assertThat(healing.handle("t-0@0", message(detectionId(7)).toString())).isEqualTo(AlertSaveJob.Outcome.SAVED);
+
+        assertThat(slept).hasSize(2);
+        assertThat(sent).isEmpty();
+        assertThat(ADMIN.queryForObject("SELECT count(*) FROM alert.alerts", Long.class)).isEqualTo(1);
     }
 
     @Test
@@ -140,5 +186,25 @@ class AlertSaveJobTest {
         dlqDown = true;
         assertThatThrownBy(() -> job.handle("t-0@0", "not json"))
                 .isInstanceOf(DlqSender.DlqSendException.class);
+    }
+
+    /** 시험용 — 이력 INSERT를 늘 실패하게 하고, 시도마다 시퀀스를 하나 올린다(시퀀스는 롤백되지 않는다). */
+    static void failHistory() {
+        try (Connection c = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            c.createStatement().execute("""
+                    DROP SEQUENCE IF EXISTS alert.fail_history_calls;
+                    CREATE SEQUENCE alert.fail_history_calls;
+                    CREATE OR REPLACE FUNCTION alert.fail_history() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+                    BEGIN
+                      PERFORM nextval('alert.fail_history_calls');
+                      RAISE EXCEPTION 'test: alert_history insert blocked';
+                    END $$;
+                    DROP TRIGGER IF EXISTS fail_history ON alert.alert_history;
+                    CREATE TRIGGER fail_history BEFORE INSERT ON alert.alert_history
+                      FOR EACH ROW EXECUTE FUNCTION alert.fail_history();
+                    """);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

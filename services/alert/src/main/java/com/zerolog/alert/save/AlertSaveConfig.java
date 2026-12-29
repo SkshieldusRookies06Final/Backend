@@ -28,7 +28,8 @@ public class AlertSaveConfig {
     AlertSaveJob alertSaveJob(JdbcTemplate jdbc, KafkaTemplate<String, String> kafka, ObjectMapper json,
                               AlertSaveProperties properties, MlProbabilityClient probability) {
         DlqSender dlq = new KafkaDlqSender(kafka, json, properties.dlqTopic());
-        return new AlertSaveJob(new AlertSaveStore(jdbc), dlq, json, probability);
+        return new AlertSaveJob(new AlertSaveStore(jdbc), dlq, json, properties.retryDelays(),
+                AlertSaveJob.Sleeper.REAL, probability);
     }
 
     /**

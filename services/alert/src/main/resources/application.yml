@@ -48,6 +48,8 @@ alert:
     enabled: ${ALERT_SAVE_ENABLED:false}
     topic: alerts.new
     dlq-topic: ${ALERT_DLQ_TOPIC:logs.dlq.post-normalize}
+    # alert_save_retry — 3번, 간격 1 · 2 · 4초
+    retry-delays: 1s, 2s, 4s
   # 정탐 확률 요청(G07a-T-004 · ADR-177 · ADR-178). 알림 처리 작업을 켠 파드만 쓴다
   ml:
     url: ${ML_SERVICE_URL:http://ml-service:8000}   # ml_service_url(G-36)

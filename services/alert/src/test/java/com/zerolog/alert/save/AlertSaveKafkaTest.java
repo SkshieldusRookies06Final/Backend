@@ -38,6 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "alert.save.enabled=true",
+        "alert.save.retry-delays=10ms,20ms,40ms",
         "spring.datasource.hikari.maximum-pool-size=1"})
 class AlertSaveKafkaTest {
 

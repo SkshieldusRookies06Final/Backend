@@ -9,15 +9,17 @@ import static com.zerolog.alert.save.AlertSaveJobTest.message;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 언제 정탐 확률을 요청하는가(G07a-T-004), 받은 확률을 어떻게 저장하는가.
+ * 메시지 하나를 다루는 순서의 5번 — 언제 정탐 확률을 요청하는가(G07a-T-004), 받은 확률을 어떻게 저장하는가.
  * AlertSaveJobTest의 PostgreSQL 17 컨테이너를 같이 쓴다. ML 요청은 가짜로 바꿔 무엇을 요청했는지 센다.
  */
 class AlertSaveProbabilityTest {
@@ -27,6 +29,7 @@ class AlertSaveProbabilityTest {
 
     final List<Asked> asked = new ArrayList<>();
     final List<String[]> dlq = new ArrayList<>();
+    final List<Duration> slept = new ArrayList<>();
     AlertSaveJob job;
 
     @BeforeEach
@@ -35,9 +38,14 @@ class AlertSaveProbabilityTest {
         job = newJob((id, m) -> asked.add(new Asked(id, m)));
     }
 
+    @AfterEach
+    void dropFailTrigger() {
+        ADMIN.execute("DROP TRIGGER IF EXISTS fail_history ON alert.alert_history");
+    }
+
     AlertSaveJob newJob(ProbabilityRequester requester) {
         return new AlertSaveJob(new AlertSaveStore(SERVICE), (k, o, r) -> dlq.add(new String[]{k, o, r}), JSON,
-                requester);
+                List.of(Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(4)), slept::add, requester);
     }
 
     long onlyAlertId() {
@@ -78,10 +86,14 @@ class AlertSaveProbabilityTest {
     }
 
     @Test
-    void 형식이_틀리면_요청하지_않는다() {
+    void 형식이_틀리거나_저장에_실패하면_요청하지_않는다() {
         ObjectNode bad = message(detectionId(104));
         bad.remove("detection_id");
         assertThat(job.handle("t-0@0", bad.toString())).isEqualTo(AlertSaveJob.Outcome.INVALID);
+
+        AlertSaveJobTest.failHistory();
+        assertThat(job.handle("t-0@1", message(detectionId(105)).toString()))
+                .isEqualTo(AlertSaveJob.Outcome.SAVE_FAILED);
 
         assertThat(asked).isEmpty();
     }
