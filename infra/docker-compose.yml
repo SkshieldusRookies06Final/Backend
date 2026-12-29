@@ -63,6 +63,7 @@ services:
       PGHOST: postgres
     volumes:
       - ../tests/acceptance:/tests:ro   # 시험을 고쳐도 다시 빌드하지 않는다
+      - ../data/postgres-init:/data/postgres-init:ro   # 탐지 규칙 시드 SQL 읽기 전용
     depends_on:
       gateway: { condition: service_healthy }
 

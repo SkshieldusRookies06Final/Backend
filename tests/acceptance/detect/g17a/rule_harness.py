@@ -7,6 +7,7 @@ G-06a(all, equal, in, contains, prefix) + 확장(any, regex, not_in, not_regex) 
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -77,6 +78,24 @@ def _parse_rules_from_file(sql_path: Path) -> list[SeedRule]:
             )
         )
     return rules
+
+
+def resolve_seed_sql_path() -> Path:
+    """로컬 저장소와 Docker 테스트 컨테이너(/tests, /data/postgres-init) 양쪽에서 95_seed_rules.sql을 찾는다."""
+    env_path = os.environ.get("SEED_SQL_PATH")
+    if env_path:
+        return Path(env_path)
+
+    container_path = Path("/data/postgres-init/95_seed_rules.sql")
+    if container_path.exists():
+        return container_path
+
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "data" / "postgres-init" / "95_seed_rules.sql"
+        if candidate.exists():
+            return candidate
+
+    return container_path
 
 
 def load_seed_rules(entry_sql_path: Path, _visited: set[Path] | None = None) -> list[SeedRule]:

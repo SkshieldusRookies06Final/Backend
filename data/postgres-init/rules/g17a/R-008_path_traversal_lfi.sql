@@ -1,4 +1,5 @@
 -- R-008: Path Traversal · LFI (G-17a · P2 · aws_waf · src_ip)
+-- [2026-12-29 보완] 단일·이중 인코딩 경로 탐색(..%252f, %2Fetc%2Fpasswd 등) 추가
 INSERT INTO detect.detect_rules (
   id, name, engine, source_types, condition, on_missing, priority, group_by, description
 ) VALUES (
@@ -8,7 +9,9 @@ INSERT INTO detect.detect_rules (
   ARRAY['aws_waf'],
   $json${"any": [
     {"field": "url_path", "op": "regex", "value": "(?i)((\\.\\.|%2e%2e)(/|\\\\|%2f|%5c)|/etc/(passwd|shadow)|boot\\.ini|win\\.ini|/proc/self/)"},
-    {"field": "url_query", "op": "regex", "value": "(?i)((\\.\\.|%2e%2e)(/|\\\\|%2f|%5c)|/etc/(passwd|shadow)|boot\\.ini|win\\.ini|/proc/self/)"}
+    {"field": "url_query", "op": "regex", "value": "(?i)((\\.\\.|%2e%2e)(/|\\\\|%2f|%5c)|/etc/(passwd|shadow)|boot\\.ini|win\\.ini|/proc/self/)"},
+    {"field": "url_path", "op": "regex", "value": "(?i)(?:(?:\\.|%(?:25)*2e){2}(?:/|\\\\|%(?:25)*(?:2f|5c))|(?:/|\\\\|%(?:25)*(?:2f|5c))etc(?:/|\\\\|%(?:25)*(?:2f|5c))(?:passwd|shadow)|(?:/|\\\\|%(?:25)*(?:2f|5c))proc(?:/|\\\\|%(?:25)*(?:2f|5c))self(?:/|\\\\|%(?:25)*(?:2f|5c)))"},
+    {"field": "url_query", "op": "regex", "value": "(?i)(?:(?:\\.|%(?:25)*2e){2}(?:/|\\\\|%(?:25)*(?:2f|5c))|(?:/|\\\\|%(?:25)*(?:2f|5c))etc(?:/|\\\\|%(?:25)*(?:2f|5c))(?:passwd|shadow)|(?:/|\\\\|%(?:25)*(?:2f|5c))proc(?:/|\\\\|%(?:25)*(?:2f|5c))self(?:/|\\\\|%(?:25)*(?:2f|5c)))"}
   ]}$json$::jsonb,
   'skip',
   'P2',

@@ -8,14 +8,13 @@ from pathlib import Path
 
 import pytest
 
-ROOT_DIR = Path(__file__).resolve().parents[4]
 THIS_DIR = Path(__file__).resolve().parent
 if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
 
-from rule_harness import evaluate_event, load_seed_rules  # noqa: E402
+from rule_harness import evaluate_event, load_seed_rules, resolve_seed_sql_path  # noqa: E402
 
-SEED_SQL_PATH = ROOT_DIR / "data" / "postgres-init" / "95_seed_rules.sql"
+SEED_SQL_PATH = resolve_seed_sql_path()
 
 G17A_REQUIRED_RULES: set[str] = {
     "R-006",

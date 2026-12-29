@@ -11,14 +11,13 @@ from typing import Any
 
 import pytest
 
-ROOT_DIR = Path(__file__).resolve().parents[4]
 THIS_DIR = Path(__file__).resolve().parent
 if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
 
-from rule_harness import evaluate_event, load_seed_rules  # noqa: E402
+from rule_harness import evaluate_event, load_seed_rules, resolve_seed_sql_path  # noqa: E402
 
-SEED_SQL_PATH = ROOT_DIR / "data" / "postgres-init" / "95_seed_rules.sql"
+SEED_SQL_PATH = resolve_seed_sql_path()
 REQUIRED_REPETITIONS = 3
 
 G17A_REQUIRED_RULES: set[str] = {
@@ -42,7 +41,18 @@ G17A_REQUIRED_RULES: set[str] = {
     "R-024",
 }
 
-ENCODED_CHANGED_RULES: set[str] = {"R-006", "R-011", "R-014", "R-016", "R-023"}
+ENCODED_CHANGED_RULES: set[str] = {
+    "R-006",
+    "R-007",
+    "R-008",
+    "R-011",
+    "R-012",
+    "R-014",
+    "R-015",
+    "R-016",
+    "R-023",
+    "R-024",
+}
 
 
 def _load_ndjson(path: Path) -> dict[str, dict[str, Any]]:
@@ -126,7 +136,7 @@ def _build_required_suite(fixtures_dir: Path) -> list[dict[str, Any]]:
             "http_method": "GET",
             "url_path": case["url_path"],
             "url_query": case["url_query"],
-            "http_headers": "host: juice-shop\nuser-agent: Mozilla/5.0",
+            "http_headers": case.get("http_headers", "host: juice-shop\nuser-agent: Mozilla/5.0"),
             "user_agent": "Mozilla/5.0",
             "src_ip": "198.51.100.42",
         }
@@ -154,7 +164,7 @@ def _build_required_suite(fixtures_dir: Path) -> list[dict[str, Any]]:
             "http_method": "GET",
             "url_path": case["url_path"],
             "url_query": case["url_query"],
-            "http_headers": "host: juice-shop\nuser-agent: Mozilla/5.0",
+            "http_headers": case.get("http_headers", "host: juice-shop\nuser-agent: Mozilla/5.0"),
             "user_agent": "Mozilla/5.0",
             "src_ip": "198.51.100.42",
         }

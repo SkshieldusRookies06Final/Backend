@@ -4,27 +4,38 @@
 -- 이 파일이 psql \ir(상대 경로 포함)로 규칙별 SQL 파일을 차례로 적재한다.
 
 -- ============================================================================
--- G-17a: AWS WAF 웹 공격 단일 이벤트 규칙 (R-006 ~ R-024, R-010 제외 · 총 18개)
--- 정본 명세: Document/docs/spec/G-17_WebRules.md, Document/docs/stories/G-17a.md
+-- 선행 스키마(G-01: 00_schemas.sql, 01_detect_rules.sql) 존재 여부 확인
+-- develop에 G-01이 아직 반영되지 않은 상태에서도 PostgreSQL 초기화가 중단되지
+-- 않도록 detect.detect_rules 테이블이 존재할 때만 시드를 실행한다.
 -- ============================================================================
-\ir rules/g17a/R-006_sqli.sql
-\ir rules/g17a/R-007_xss.sql
-\ir rules/g17a/R-008_path_traversal_lfi.sql
-\ir rules/g17a/R-009_rfi.sql
-\ir rules/g17a/R-011_os_cmd_injection.sql
-\ir rules/g17a/R-012_log4j_rce.sql
-\ir rules/g17a/R-013_ldap_injection.sql
-\ir rules/g17a/R-014_ssti.sql
-\ir rules/g17a/R-015_crlf_injection.sql
-\ir rules/g17a/R-016_ssi_injection.sql
-\ir rules/g17a/R-017_sensitive_path.sql
-\ir rules/g17a/R-018_disallowed_method.sql
-\ir rules/g17a/R-019_scanner_ua.sql
-\ir rules/g17a/R-020_abnormal_host.sql
-\ir rules/g17a/R-021_abnormal_jwt.sql
-\ir rules/g17a/R-022_abnormal_origin.sql
-\ir rules/g17a/R-023_nosqli.sql
-\ir rules/g17a/R-024_open_redirect.sql
+SELECT to_regclass('detect.detect_rules') IS NOT NULL AS has_detect_rules \gset
+
+\if :has_detect_rules
+  -- ==========================================================================
+  -- G-17a: AWS WAF 웹 공격 단일 이벤트 규칙 (R-006 ~ R-024, R-010 제외 · 총 18개)
+  -- 정본 명세: Document/docs/spec/G-17_WebRules.md, Document/docs/stories/G-17a.md
+  -- ==========================================================================
+  \ir rules/g17a/R-006_sqli.sql
+  \ir rules/g17a/R-007_xss.sql
+  \ir rules/g17a/R-008_path_traversal_lfi.sql
+  \ir rules/g17a/R-009_rfi.sql
+  \ir rules/g17a/R-011_os_cmd_injection.sql
+  \ir rules/g17a/R-012_log4j_rce.sql
+  \ir rules/g17a/R-013_ldap_injection.sql
+  \ir rules/g17a/R-014_ssti.sql
+  \ir rules/g17a/R-015_crlf_injection.sql
+  \ir rules/g17a/R-016_ssi_injection.sql
+  \ir rules/g17a/R-017_sensitive_path.sql
+  \ir rules/g17a/R-018_disallowed_method.sql
+  \ir rules/g17a/R-019_scanner_ua.sql
+  \ir rules/g17a/R-020_abnormal_host.sql
+  \ir rules/g17a/R-021_abnormal_jwt.sql
+  \ir rules/g17a/R-022_abnormal_origin.sql
+  \ir rules/g17a/R-023_nosqli.sql
+  \ir rules/g17a/R-024_open_redirect.sql
+\else
+  \echo 'SKIP 95_seed_rules.sql: detect.detect_rules table does not exist yet (requires G-01 00_schemas.sql & 01_detect_rules.sql).'
+\endif
 
 -- ============================================================================
 -- G-17b: AWS WAF 차단 IP 재접근 규칙 (R-010)

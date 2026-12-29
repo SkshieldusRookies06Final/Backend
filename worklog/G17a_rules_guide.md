@@ -314,7 +314,8 @@
   | 2 | `NOT REGEX '(?im)^host:\s*(juice-shop\|localhost\|127\.0\.0\.1\|[a-z0-9-]+\.ap-northeast-2\.elb\.amazonaws\.com)(:\d+)?$'` | `host:` 값이 허용 호스트(로컬·`juice-shop`·서울 리전 ALB 도메인, 선택적 `:포트`)와 **일치하지 않음** | 비밀번호 재설정 링크의 도메인을 공격자 서버로 바꿔 토큰을 가로채거나(Password Reset Poisoning), 캐시 서버에 악성 응답을 저장(Web Cache Poisoning), 내부 가상 호스트로 라우팅을 우회하는 **Host Header Injection 공격** | `host: evil.example` → **탐지** / `host: my-alb-123.ap-northeast-2.elb.amazonaws.com` → 통과 |
 - **4. 왜 이렇게 탐지하는가**:
   - 1번(`REGEX`)과 2번(`NOT REGEX`)을 `AND`로 묶어 `host:` 헤더가 아예 없는 로그의 오탐을 막는다.
-  - `G-12`에서 ALB가 매일 재생성되어 도메인 숫자가 바뀌므로 고정 문자열 대신 `*.ap-northeast-2.elb.amazonaws.com` 정규식 패턴을 사용한다.
+  - `G-12` · `G-10`에서 ALB가 매일 재생성되어 도메인 숫자가 바뀌므로 시드 기본값은 `*.ap-northeast-2.elb.amazonaws.com` 패턴을 사용한다.
+  - **운영 주의:** 서울 리전의 타 ALB 주소도 통과하거나 별도 커스텀 도메인 사용 시 정상 요청이 오탐될 수 있으므로, 실제 고정 ALB DNS 또는 커스텀 도메인이 확정되면 `detect.detect_rules`의 `R-020`(및 `R-022` Origin) 허용 호스트 정규식을 해당 도메인으로 좁혀 갱신해야 한다.
 
 ---
 
@@ -391,3 +392,4 @@
   | 2 | `(https?(:\|%3a)(//\|%2f%2f) \| // \| %2f%2f)` | 바로 뒤에 외부 프로토콜(`http://`, `https://`) 또는 프로토콜 생략 외부 이동(`//`, `%2f%2f`)이 옴 | 정상 서비스 도메인의 신뢰도를 악용해 피해자를 공격자의 피싱 사이트나 악성코드 유포 페이지로 자동 이동시키거나 OAuth 인증 코드를 외부로 유출시키는 **Open Redirect(피싱 유도 · 토큰 탈취, 프로토콜 생략 `//` 우회 포함)** | `to=https://evil.com` → **탐지** / `to=/home` → 통과 |
 - **4. 왜 이렇게 탐지하는가**:
   - 내부 상대 경로(`/home`, `/login`)는 정상 기능이므로 통과시키고, 리다이렉트 파라미터 값이 외부 도메인 이동(`http(s)://`, `//`)을 가리킬 때만 `REGEX`로 탐지한다.
+  - `[2026-12-29 보완]` 파라미터 이름 앞 경계(`(?:^|[?&/;])`)를 추가해 `photo=https://`처럼 끝 글자가 `to=`와 우연히 겹치는 오탐을 막고, G-06a 1단계 중첩(`all` + `any` + `not_regex`)으로 Juice Shop의 공식 GitHub 링크(`/redirect?to=https://github.com/juice-shop/juice-shop`) 단독 요청을 예외 처리한다.
