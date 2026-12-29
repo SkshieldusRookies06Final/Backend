@@ -1,16 +1,21 @@
-"""G-07b — 알림 저장이 실패해도 알림을 잃지 않는다.
+"""G-07b — 알림 저장이 실패하거나 잡이 다시 떠도 알림을 잃지 않는다.
 
-test_detect_db_outage_reprocesses_batch는 컨테이너를 내리고 올린다.
+test_detect_db_outage_reprocesses_batch · test_detect_restart_resumes_from_checkpoint는 컨테이너를 내리고 올린다.
 호스트에서 sh tests/acceptance/alert/run_with_host.sh -k <이름>으로 돌린다(그냥 돌리면 건너뛴다).
 """
+import hashlib
 import json
+import os
 import time
+import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from .conftest import detection
+from .conftest import NORMALIZED_TOPIC, detection, end_offsets, produce, utc
 
 ALERT_SAVE_RETRY = 3  # alert_save_retry — 간격 1 · 2 · 4초
+DETECT_SERVICE = os.environ.get("DETECT_SERVICE", "detect-job")
 
 
 @pytest.fixture
@@ -108,3 +113,60 @@ def test_detect_db_outage_reprocesses_batch(alert_db, alert_topic, dlq, host):
     assert alert_db.count() == 10
     assert alert_db.count("detection_id = ANY(%s)", [m["detection_id"] for m in messages]) == 10
     assert dlq.records() == []
+
+
+def root_event(n, at):
+    """R-002(루트 계정 사용)에 걸리는 정규화 이벤트 한 건(02-1_EventSchema.md). 이벤트마다 다르다."""
+    raw = json.dumps({"eventVersion": "1.08", "eventTime": utc(at), "eventName": "ListBuckets",
+                      "eventSource": "s3.amazonaws.com", "awsRegion": "ap-northeast-2",
+                      "sourceIPAddress": "203.0.113.7", "recipientAccountId": "123456789012",
+                      "userIdentity": {"type": "Root", "accountId": "123456789012"},
+                      "eventID": str(uuid.uuid4())})
+    return {
+        "event_id": hashlib.sha256(raw.encode()).hexdigest(),
+        "@timestamp": utc(at),
+        "event_count": 1,
+        "ingested_at": utc(datetime.now(timezone.utc)),
+        "source_type": "cloudtrail",
+        "host": "s3.amazonaws.com",
+        "action": "success",
+        "event_name": "ListBuckets",
+        "src_ip": "203.0.113.7",
+        "user": "root",
+        "user_type": "Root",
+        "cloud_account": "123456789012",
+        "cloud_region": "ap-northeast-2",
+        "message": f"root ListBuckets #{n}",
+        "raw": raw,
+    }
+
+
+def test_detect_restart_resumes_from_checkpoint(alert_db, alert_topic, dlq, host):
+    # 탐지 작업(G-06b)이 컴포즈에 없으면 건너뛴다
+    host.stop(DETECT_SERVICE)
+    host.stop("alert-save")
+    if NORMALIZED_TOPIC not in _topics():
+        pytest.skip(f"{NORMALIZED_TOPIC} 토픽이 없다(G-01)")
+
+    start = datetime.now(timezone.utc) - timedelta(minutes=1)
+    for n in range(20):
+        produce(NORMALIZED_TOPIC, json.dumps(root_event(n, start + timedelta(seconds=n))), "203.0.113.7")
+
+    host.start(DETECT_SERVICE)
+    host.start("alert-save")
+
+    until = time.monotonic() + 180
+    while alert_db.count("rule_id = 'R-002'") < 20 and time.monotonic() < until:
+        time.sleep(1)
+    time.sleep(3)  # 더 생기지 않는지 본다
+    assert alert_db.count("rule_id = 'R-002'") == 20
+    assert alert_db.sql("SELECT count(DISTINCT detection_id) FROM alert.alerts")[0][0] == 20
+    assert dlq.records() == []
+
+
+def _topics():
+    try:
+        end_offsets(NORMALIZED_TOPIC)
+        return {NORMALIZED_TOPIC}
+    except Exception:
+        return set()

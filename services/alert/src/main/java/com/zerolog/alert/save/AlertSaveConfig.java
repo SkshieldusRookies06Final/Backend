@@ -18,7 +18,9 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 알림 처리 작업을 켠다(`alert.save.enabled=true` — ADR-176). 목록 · 요약 · 스트림 파드에서는 이 설정이 없다.
  *
- * <p>메시지 하나를 끝낸 뒤(저장 · 중복 · DLQ)에만 그 오프셋을 커밋한다(`ack-mode: manual_immediate`).
+ * <p>읽은 위치(G07b-T-003): 소비자 그룹 `alert-save`의 오프셋이다. 체크포인트 파일은 두지 않는다.
+ * 메시지 하나를 끝낸 뒤(저장 · 중복 · DLQ)에만 그 오프셋을 커밋한다(`ack-mode: manual_immediate`).
+ * 다시 뜨면 커밋한 다음 메시지부터 읽는다. 마지막 메시지를 다시 읽어도 `detection_id`로 한 번만 저장된다.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "alert.save", name = "enabled", havingValue = "true")

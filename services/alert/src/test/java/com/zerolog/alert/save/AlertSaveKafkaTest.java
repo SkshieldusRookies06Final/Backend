@@ -33,7 +33,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 알림 처리 작업을 켠 서비스를 실제 Kafka · PostgreSQL 위에 띄운다(G07a-T-002 · G07b-T-001).
+ * 알림 처리 작업을 켠 서비스를 실제 Kafka · PostgreSQL 위에 띄운다(G07a-T-002 · G07b-T-001 · G07b-T-003).
  * 토픽에서 읽어 저장하는 것, 형식이 틀린 메시지가 DLQ로 가는 것, 메시지를 끝낼 때마다 오프셋을 커밋하는 것을 본다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
