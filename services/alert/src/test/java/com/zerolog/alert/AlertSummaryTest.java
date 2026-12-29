@@ -32,6 +32,20 @@ class AlertSummaryTest extends AlertServiceTestBase {
         assertThat(s.path("window_minutes").asInt()).isEqualTo(60);
     }
 
+    /** 종결 수는 등급별로, 담당 요원과 상관없이 센다. 미종결 수에는 들지 않는다. */
+    @Test
+    void closedCountsByPriority() throws Exception {
+        DB.alert("P1", T);
+        DB.closed("P1", T, "agent-a", "TRUE_POSITIVE");
+        DB.closed("P3", T, "agent-b", "FALSE_POSITIVE");                  // 다른 요원이 종결
+        DB.closed("P3", T, "agent-a", "TRUE_POSITIVE");
+
+        JsonNode s = get("/alerts/summary", "agent-a").body();
+
+        assertThat(s.path("closed_by_priority").toString()).isEqualTo("{\"P1\":1,\"P2\":0,\"P3\":2}");
+        assertThat(s.path("open_by_priority").toString()).isEqualTo("{\"P1\":1,\"P2\":0,\"P3\":0}");
+    }
+
     /** 알림이 없어도 등급 · 상태가 모두 0으로 실린다. */
     @Test
     void emptySummaryHasAllZeroKeys() throws Exception {
@@ -39,6 +53,7 @@ class AlertSummaryTest extends AlertServiceTestBase {
 
         assertThat(s.path("open_by_priority").toString()).isEqualTo("{\"P1\":0,\"P2\":0,\"P3\":0}");
         assertThat(s.path("open_by_status").toString()).isEqualTo("{\"NEW\":0,\"ACK\":0}");
+        assertThat(s.path("closed_by_priority").toString()).isEqualTo("{\"P1\":0,\"P2\":0,\"P3\":0}");
         assertThat(s.path("recent_by_priority").toString()).isEqualTo("{\"P1\":0,\"P2\":0,\"P3\":0}");
     }
 }
