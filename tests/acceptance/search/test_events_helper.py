@@ -67,8 +67,23 @@ def test_default_event_id_is_a_test_value_not_the_normalized_id():
     {"user_agent": ["sqlmap"]},
     {"dst_port": "443"},               # 목록 필드에 문자열
     {"dst_port": 443},
-    {"dst_port": [True]},
+    {"dst_port": {"gte": 443, "lte": 443}},             # 목록이 아닌 범위 하나
+    {"dst_port": [443]},                                # 옛 모양(정수 목록 — ADR-181 전)
     {"dst_port": ["443"]},
+    {"dst_port": [None]},
+    {"dst_port": [{}]},
+    {"dst_port": [{"gte": 443}]},                       # 한쪽이 없음
+    {"dst_port": [{"lte": 443}]},
+    {"dst_port": [{"gte": 20, "lte": 25, "gt": 19}]},   # 모르는 키
+    {"dst_port": [{"gte": "20", "lte": "25"}]},         # 정수가 아님
+    {"dst_port": [{"gte": 20, "lte": 25.0}]},
+    {"dst_port": [{"gte": None, "lte": 25}]},
+    {"dst_port": [{"gte": False, "lte": 25}]},          # bool은 정수가 아니다
+    {"dst_port": [{"gte": 0, "lte": True}]},
+    {"dst_port": [{"gte": -1, "lte": 25}]},             # 0~65535 밖
+    {"dst_port": [{"gte": 0, "lte": 65536}]},
+    {"dst_port": [{"gte": 25, "lte": 20}]},             # 시작이 끝보다 큼
+    {"dst_port": [{"gte": 22, "lte": 22}, {"gte": 25, "lte": 20}]},  # 하나라도 틀리면 거부
     {"rule_labels": "blocked_ip"},
     {"rule_labels": [1]},
     {"dst_ip": "not-an-ip"},           # 스키마 format: ip
@@ -101,8 +116,21 @@ def test_index_is_kst_date_of_timestamp(timestamp, index):
 
 
 def test_valid_lists_and_types_pass():
-    event = make_event(dst_port=[80, 443], rule_labels=["blocked_ip"], dst_ip="2001:db8::1", user_agent="curl/8")
-    assert event["dst_port"] == [80, 443]
+    ports = [{"gte": 80, "lte": 80}, {"gte": 443, "lte": 443}]
+    event = make_event(dst_port=ports, rule_labels=["blocked_ip"], dst_ip="2001:db8::1", user_agent="curl/8")
+    assert event["dst_port"] == ports
+
+
+@pytest.mark.parametrize("ports", [
+    None,
+    [{"gte": 20, "lte": 25}],
+    [{"gte": 0, "lte": 0}],
+    [{"gte": 65535, "lte": 65535}],
+    [{"gte": 0, "lte": 65535}],                             # 모든 프로토콜(-1)
+    [{"gte": 22, "lte": 22}, {"gte": 8000, "lte": 8100}],
+])
+def test_valid_port_ranges_pass(ports):
+    assert make_event(dst_port=ports)["dst_port"] == ports
 
 
 def resolver(table):
@@ -241,3 +269,5 @@ def test_insert_checks_raw_dicts_too():
         store(FakeSession()).insert(dict(event, bogus="x"))
     with pytest.raises(ValueError):
         store(FakeSession()).insert(dict(event, event_count=True))
+    with pytest.raises(ValueError):
+        store(FakeSession()).insert(dict(event, dst_port=[443]))

@@ -33,7 +33,7 @@ STRING_FIELDS = ("event_id", "@timestamp", "ingested_at", "source_type", "host",
                  "http_method", "url_path", "url_query", "user_agent", "http_headers", "src_ip", "dst_ip", "user",
                  "user_type", "cloud_account", "cloud_region", "src_country", "asset_name", "asset_criticality",
                  "message", "raw")
-LIST_FIELDS = {"rule_labels": str, "dst_port": int}  # 목록 필드와 그 원소의 타입
+PORT_MAX = 65535
 ENUMS = {
     "source_type": ("cloudtrail", "aws_waf", "web"),
     "action": ("allow", "deny", "success", "failure"),
@@ -102,8 +102,15 @@ def make_event(timestamp=None, ingested_at=None, event_id=None, **fields):
     return event
 
 
+def is_port_range(value):
+    """`dst_port`의 항목인가: `gte` · `lte` 두 정수만 있고 0 ≤ gte ≤ lte ≤ 65535(02-1 이벤트 스키마 · ADR-181)."""
+    return (isinstance(value, dict) and set(value) == {"gte", "lte"}
+            and all(type(v) is int for v in value.values())  # bool(True)도 막는다
+            and 0 <= value["gte"] <= value["lte"] <= PORT_MAX)
+
+
 def check(event):
-    """스키마의 필드 · 타입 · 필수 8개 · 식별자 꼴 · 허용 값 · 이벤트 수(1)를 본다. 틀리면 ValueError."""
+    """스키마의 필드 · 타입 · 필수 8개 · 식별자 꼴 · 허용 값 · 포트 범위 · 이벤트 수(1)를 본다. 틀리면 ValueError."""
     unknown = set(event) - set(FIELDS)
     if unknown:
         raise ValueError("스키마에 없는 필드: %s" % sorted(unknown))
@@ -113,11 +120,11 @@ def check(event):
     for field in STRING_FIELDS:
         if event.get(field) is not None and not isinstance(event[field], str):
             raise ValueError("%s는 문자열: %r" % (field, event[field]))
-    for field, item in LIST_FIELDS.items():
-        value = event.get(field)
-        if value is not None and not (isinstance(value, list)
-                                      and all(isinstance(v, item) and not isinstance(v, bool) for v in value)):
-            raise ValueError("%s는 %s 목록: %r" % (field, item.__name__, value))
+    labels, ports = event.get("rule_labels"), event.get("dst_port")
+    if labels is not None and not (isinstance(labels, list) and all(isinstance(v, str) for v in labels)):
+        raise ValueError("rule_labels는 문자열 목록: %r" % (labels,))
+    if ports is not None and not (isinstance(ports, list) and all(is_port_range(v) for v in ports)):
+        raise ValueError("dst_port는 포트 범위({gte, lte} · 0~%d · gte ≤ lte) 목록: %r" % (PORT_MAX, ports))
     if type(event["event_count"]) is not int or event["event_count"] != 1:  # bool(True)도 막는다
         raise ValueError("event_count는 정수 1: %r" % event["event_count"])
     if not EVENT_ID_RE.fullmatch(event["event_id"]):
