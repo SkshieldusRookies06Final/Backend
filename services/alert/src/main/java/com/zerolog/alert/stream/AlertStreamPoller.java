@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -13,8 +14,10 @@ import org.springframework.stereotype.Component;
 /**
  * 새 알림을 찾아 스트림에 보낸다(G07e-T-001).
  * 커서(마지막으로 본 번호)보다 큰 알림만 보내므로, 바뀐 알림은 다시 보내지 않는다.
+ * 알림 처리 작업(alert.save.enabled=true)의 파드는 저장만 하므로 거기서는 띄우지 않는다.
  */
 @Component
+@ConditionalOnProperty(prefix = "alert.save", name = "enabled", havingValue = "false", matchIfMissing = true)
 public class AlertStreamPoller {
 
     private static final Logger log = LoggerFactory.getLogger(AlertStreamPoller.class);
