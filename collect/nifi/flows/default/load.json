@@ -1199,7 +1199,7 @@
         "y" : 344.0
       },
       "properties" : {
-        "event.date" : "format(toDate(/'@timestamp', \"yyyy-MM-dd'T'HH:mm:ss[.SSS]X\"), \"yyyy.MM.dd\", \"Asia/Seoul\")",
+        "event.date" : "format(toDate(/'@timestamp', \"yyyy-MM-dd'T'HH:mm:ss[.SSS]X\", \"UTC\"), \"yyyy.MM.dd\", \"Asia/Seoul\")",
         "Record Writer" : "7f4cc446-f553-3d07-a51c-579b4f1a084a",
         "Record Reader" : "ff2717ae-89f7-328d-8025-81122e0f8fbc"
       },
@@ -1530,6 +1530,6 @@
   "snapshotMetadata" : {
     "author" : "admin",
     "flowIdentifier" : "load",
-    "timestamp" : 1798440984836
+    "timestamp" : 1798510989879
   }
 }
