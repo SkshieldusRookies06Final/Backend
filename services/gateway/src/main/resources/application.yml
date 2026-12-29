@@ -22,6 +22,14 @@ spring:
               filters:
                 - StripPrefix=1     # /api/auth/signup -> /auth/signup
 
+            # 알림 목록 · 요약 · 스트림(G07c-T-001). 토큰 확인과 X-User-Id 붙이기는 TokenFilter가 한다.
+            - id: alert
+              uri: ${ALERT_URI:http://alert:8080}
+              predicates:
+                - Path=/api/alerts/**
+              filters:
+                - StripPrefix=1     # /api/alerts/summary -> /alerts/summary
+
             # /api가 아닌 요청은 화면으로 보낸다. 맡은 서비스가 없는 /api 경로는 화면으로 가지 않고 404다.
             - id: web
               uri: ${WEB_URI:http://web:80}

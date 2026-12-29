@@ -39,6 +39,14 @@ services:
       timeout: 3s
       retries: 30
 
+  # 알림 서비스(G07c-T-001). 알림 처리 작업(G-07a)도 같은 이미지로 따로 띄운다(ADR-176).
+  alert:
+    build: { context: .., dockerfile: services/alert/Dockerfile }
+    env_file: [../.env, ../.env.secrets]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck: *actuator
+
   # 화면. frontend 레포를 이 레포 옆에 받아 둔다(폴더/backend · 폴더/frontend).
   web:
     build: ../../frontend/web
@@ -50,6 +58,7 @@ services:
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       auth: { condition: service_healthy }
+      alert: { condition: service_healthy }
       web: { condition: service_started }
     healthcheck: *actuator
 
