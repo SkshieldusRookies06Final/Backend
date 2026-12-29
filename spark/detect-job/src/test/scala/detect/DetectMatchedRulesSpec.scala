@@ -102,7 +102,7 @@ final class DetectMatchedRulesSpec extends AnyFlatSpec with Matchers with Before
     val rows = Vector(row("R-000", "P2", ConsoleLoginRule, groupBy = "src_ip"), row("R-002", "P1", RootUse))
     val set  = RuleSetBuilder.fromRows(rows)
 
-    val outcome = MinimalMatcher.detect(set, cloudtrail("e-1"), 0L)
+    val outcome = MinimalMatcher.detect(set, cloudtrail("e-1"))
     val alert   = mapper.readTree(outcome.alert.get)
 
     alert.get("rule_id").asText() shouldBe "R-002"

@@ -10,6 +10,8 @@ import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions._
 import org.apache.spark.sql.streaming.Trigger
 
+import java.time.Instant
+
 /** 규칙을 [시작, `rules_changed`에서 신호가 왔을 때] driver가 다시 읽는다.
  * 배치는 current만을 확인하며 서명이 다를 시, 브로드캐스트가 일어난다. */
 object DetectJob {
@@ -40,16 +42,20 @@ object DetectJob {
     )
 
     val (broadcastRules, redeployed) = broadcaster.acquire(ruleSet)
-    val detectedAtMillis = System.currentTimeMillis()
 
     val detect =
-      udf((eventJson: String, atMillis: Long) => MinimalMatcher.detect(broadcastRules.value, eventJson, atMillis))
+      udf((eventJson: String) => MinimalMatcher.detect(broadcastRules.value, eventJson))
+        .asNondeterministic()
+
+    // detected_at은 알림 토픽에 쓰기 직전의 시각이다 — persist한 평가 결과에 넣지 않고, 쓰면서 한 건씩 붙인다
+    val stampDetectedAt =
+      udf((alert: String) => MinimalMatcher.withDetectedAt(alert, Instant.ofEpochMilli(System.currentTimeMillis())))
         .asNondeterministic()
 
     val evaluated = batch
       .select(col("json"))
       .where(col("json").isNotNull)
-      .select(col("json"), detect(col("json"), lit(detectedAtMillis)).as("out"))
+      .select(col("json"), detect(col("json")).as("out"))
       .persist()
 
     try {
@@ -58,7 +64,7 @@ object DetectJob {
         .select(
           // 키: `대표 규칙 번호|그룹 값` — UDF가 이벤트를 대조하면서 만들어 둔 값(MinimalMatcher.alertKey)
           col("out.alertKey").as("key"),
-          col("out.alert").as("value")
+          stampDetectedAt(col("out.alert")).as("value")
         )
 
       val ruleErrors = evaluated

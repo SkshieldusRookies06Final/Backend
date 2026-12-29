@@ -31,9 +31,9 @@ import ConditionEvaluator.Verdict
     failed: Vector[RuleFailure],        // 평가 오류(T-004)
     notMatched: Vector[String],         // 조건을 봤지만 값이 다름
     filteredOut: Vector[String],        // source_types가 달라 조건도 안 봄
-    httpMethod: Option[String] = None,  // 웹 로그일 때만
-    urlPath: Option[String] = None,     // 웹 로그일 때만
-    urlQuery: Option[String] = None     // 웹 로그일 때만 — 민감 값은 가린 상태
+    httpMethod: Option[String] = None,  // aws_waf일 때만(ADR-167)
+    urlPath: Option[String] = None,     // aws_waf일 때만
+    urlQuery: Option[String] = None     // aws_waf일 때만 — 민감 값은 가린 상태
   ) extends Serializable {
     def isAlert: Boolean = matched.nonEmpty
   }
@@ -58,6 +58,9 @@ import ConditionEvaluator.Verdict
     sourceType: Option[String],
     matched: Seq[MatchedRule]
   )
+
+  /** 요청 값(`http_method` · `url_path` · `url_query`)을 알림에 옮기는 로그 소스. */
+  private val RequestValueSource = "aws_waf"
 
   private def mapper: ObjectMapper = Holder.mapper
   private object Holder { val mapper: ObjectMapper = new ObjectMapper() }
@@ -90,9 +93,13 @@ import ConditionEvaluator.Verdict
       return Left("source_type 이 없거나 허용 값이 아니다 — 대어 볼 규칙을 고를 수 없다")
 
     val occurredAt = scalarTextOrEmpty(event.get("@timestamp"))
-    val httpMethod = optionalScalarText(event.get("http_method"))
-    val urlPath    = optionalScalarText(event.get("url_path"))
-    val urlQuery   = optionalScalarText(event.get("url_query")).map(maskUrlQuery)
+
+    // 요청 값 셋은 aws_waf 이벤트에서만 알림에 옮긴다(ADR-167) — 다른 로그 소스는 값이 있어도 싣지 않는다
+    def requestText(field: String): Option[String] =
+      if (sourceType == RequestValueSource) optionalScalarText(event.get(field)) else None
+    val httpMethod = requestText("http_method")
+    val urlPath    = requestText("url_path")
+    val urlQuery   = requestText("url_query").map(maskUrlQuery)
 
     val matched     = Vector.newBuilder[RuleMatch]
     val skipped     = Vector.newBuilder[String]
@@ -160,9 +167,9 @@ import ConditionEvaluator.Verdict
    * 규칙 여럿에 걸려도 알림은 한 건이다 — 대표 규칙이 rule_id · priority · group이 되고, 전부는 matched_rules에 담긴다.
    * 차례와 대표 규칙은 `MatchedRules`가 정한다(위험 등급 → 규칙 번호 순, G06b-T-001).
    * `group`은 `{그룹 키 필드 이름: 값}` 객체다(02-3 예시 `{"cloud_account": "123456789012"}`). 값이 비어도 키는 남긴다.
-   * detectedAt은 테스트에서 값을 고정할 수 있게 밖에서 받는다.
+   * `detected_at`은 여기서 싣지 않는다 — 알림 토픽에 쓰기 직전의 시각이라 `withDetectedAt`이 맨 나중에 붙인다.
    */
-  def alertJson(evaluation: EventEvaluation, detectedAt: Instant = Instant.now()): Option[String] = {
+  def alertJson(evaluation: EventEvaluation): Option[String] = {
     if (evaluation.matched.isEmpty) return None
 
     val ordered = MatchedRules.ordered(evaluation.matched)   // 맨 앞이 대표 규칙
@@ -186,7 +193,6 @@ import ConditionEvaluator.Verdict
     }
 
     root.put("occurred_at", evaluation.occurredAt)
-    root.put("detected_at", RuleHashing.formatInstant(detectedAt))
     evaluation.httpMethod.foreach(root.put("http_method", _))
     evaluation.urlPath.foreach(root.put("url_path", _))
     evaluation.urlQuery.foreach(root.put("url_query", _))
@@ -195,10 +201,16 @@ import ConditionEvaluator.Verdict
   }
 
   /**
+   * `alertJson`이 만든 알림에 `detected_at`(ISO 8601 UTC)을 붙인다. 쓰는 쪽(`DetectJob.processBatch`)이 알림 토픽에 쓰기 직전에 부른다.
+   * 우리가 방금 만든 JSON 객체라 다시 파싱하지 않고 닫는 괄호 앞에 끼워 넣는다.
+   */
+  def withDetectedAt(alertJson: String, detectedAt: Instant): String =
+    s"""${alertJson.stripSuffix("}")},"detected_at":"${RuleHashing.formatInstant(detectedAt)}"}"""
+
+  /**
    * 평가 UDF의 본체 — 이벤트 하나를 대조해 `DetectOutcome`을 돌려준다.
    *
-   * 순수 함수다: 같은 규칙판 · 같은 이벤트 · 같은 `detectedAtMillis`면 같은 답이다. 시각은 드라이버가 배치마다 정해 넘긴다
-   * (G06a-T-002 제약 — 평가 UDF 안에서 현재 시각을 읽지 않는다).
+   * 순수 함수다: 같은 규칙판 · 같은 이벤트면 같은 답이다. 현재 시각을 읽지 않는다 — `detected_at`은 UDF 밖에서 붙인다(G06b-T-003).
    *
    * 이벤트 자체를 읽을 수 없거나(JSON 아님) `event_id`가 없거나 `source_type`이 허용 값이 아니면 규칙에 대어 볼 수 없다.
    * 버리지 않고 평가 오류로 돌려 DLQ에 남긴다(「처리에 실패한 메시지는 버리지 않는다」).
@@ -206,11 +218,11 @@ import ConditionEvaluator.Verdict
    * 규칙 하나의 예외는 `evaluateEvent`가 그 규칙의 오류로 잡는다. 여기서 잡는 것은 그 밖에서 난 예외(이벤트의 공통 칸을 읽다가)다.
    * 메모리 부족처럼 JVM이 위험한 오류는 `NonFatal`이 아니라서 잡지 않는다.
    */
-  def detect(ruleSet: RuleSet, eventJson: String, detectedAtMillis: Long): DetectOutcome =
-    try detectEvent(ruleSet, eventJson, detectedAtMillis)
+  def detect(ruleSet: RuleSet, eventJson: String): DetectOutcome =
+    try detectEvent(ruleSet, eventJson)
     catch { case NonFatal(e) => unreadable(s"대조 중 예외: ${e.getClass.getSimpleName}", sourceType = None) }
 
-  private def detectEvent(ruleSet: RuleSet, eventJson: String, detectedAtMillis: Long): DetectOutcome =
+  private def detectEvent(ruleSet: RuleSet, eventJson: String): DetectOutcome =
     readEvent(eventJson) match {
       case Left(reason) => unreadable(reason, sourceType = None)
       case Right(event) =>
@@ -224,7 +236,7 @@ import ConditionEvaluator.Verdict
               if (ev.failed.isEmpty) None
               else Some(ev.failed.map(f => s"${f.ruleId}: ${f.reason}").mkString(" / "))
             DetectOutcome(
-              alert = alertJson(ev, Instant.ofEpochMilli(detectedAtMillis)),
+              alert = alertJson(ev),
               alertKey = ordered.headOption.map(alertKey),
               ruleError = error,
               sourceType = sourceType,
