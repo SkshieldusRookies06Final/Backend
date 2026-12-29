@@ -5,7 +5,7 @@ from .events import index_for, make_event
 def test_inserted_event_is_in_kst_index_and_searchable_at_once(events):
     event = make_event(timestamp="2026-12-14T15:00:00Z", source_type="aws_waf", src_ip="203.0.113.7",
                        user_agent="sqlmap/1.8", http_headers="Host: example.test", rule_labels=["blocked_ip"],
-                       dst_port=[443])
+                       dst_port=[{"gte": 20, "lte": 25}, {"gte": 443, "lte": 443}])
     assert events.insert(event) == ["events-2026.12.15"]
     assert events.find(event["event_id"]) == [("events-2026.12.15", event)]
 
