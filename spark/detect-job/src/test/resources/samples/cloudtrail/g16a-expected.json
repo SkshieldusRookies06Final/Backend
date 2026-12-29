@@ -43,7 +43,10 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-a1-ops-kim",
       "dst_port": [
-        22
+        {
+          "gte": 22,
+          "lte": 22
+        }
       ],
       "expected_alert_count": 1,
       "expected_detection": {
@@ -67,7 +70,10 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-a2-ops-lee",
       "dst_port": [
-        22
+        {
+          "gte": 22,
+          "lte": 22
+        }
       ],
       "expected_alert_count": 1,
       "expected_detection": {
@@ -91,7 +97,10 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:sts::123456789012:assumed-role/g16a-a3-deploy-role/a3-session",
       "dst_port": [
-        5140
+        {
+          "gte": 5140,
+          "lte": 5140
+        }
       ],
       "expected_alert_count": 1,
       "expected_detection": {
@@ -115,7 +124,10 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-a4-web-park",
       "dst_port": [
-        443
+        {
+          "gte": 443,
+          "lte": 443
+        }
       ],
       "expected_alert_count": 0,
       "expected_detection": null
@@ -133,7 +145,10 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-a5-net-choi",
       "dst_port": [
-        22
+        {
+          "gte": 22,
+          "lte": 22
+        }
       ],
       "expected_alert_count": 0,
       "expected_detection": null
@@ -151,8 +166,14 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-a6-net-jung",
       "dst_port": [
-        22,
-        443
+        {
+          "gte": 22,
+          "lte": 22
+        },
+        {
+          "gte": 443,
+          "lte": 443
+        }
       ],
       "expected_alert_count": 0,
       "expected_detection": null
@@ -284,7 +305,10 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-d1-dev-oh",
       "dst_port": [
-        22
+        {
+          "gte": 22,
+          "lte": 22
+        }
       ],
       "expected_alert_count": 1,
       "expected_detection": {
@@ -308,7 +332,10 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-d2-dev-seo",
       "dst_port": [
-        20
+        {
+          "gte": 20,
+          "lte": 25
+        }
       ],
       "expected_alert_count": 1,
       "expected_detection": {
@@ -332,7 +359,10 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-d3-dev-shin",
       "dst_port": [
-        8000
+        {
+          "gte": 8000,
+          "lte": 8100
+        }
       ],
       "expected_alert_count": 0,
       "expected_detection": null
@@ -349,7 +379,12 @@
       "event_id": "46b69c716d3bf1ee5158bb43ae166b77bd7e8569e15d950aaa6f3c0bcaf6eea7",
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:sts::123456789012:assumed-role/g16a-d4-infra-role/d4-session",
-      "dst_port": null,
+      "dst_port": [
+        {
+          "gte": 0,
+          "lte": 65535
+        }
+      ],
       "expected_alert_count": 1,
       "expected_detection": {
         "rule_id": "R-001",
@@ -371,7 +406,12 @@
       "event_id": "4fc1ff6fccae42ead09f9dd7b4812d691922ad791989e12a9c5c719c49b7fe3c",
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-d5-dev-kwon",
-      "dst_port": null,
+      "dst_port": [
+        {
+          "gte": 0,
+          "lte": 65535
+        }
+      ],
       "expected_alert_count": 0,
       "expected_detection": null
     },
@@ -420,7 +460,10 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-d8-dev-song",
       "dst_port": [
-        5141
+        {
+          "gte": 5141,
+          "lte": 5141
+        }
       ],
       "expected_alert_count": 1,
       "expected_detection": {
@@ -444,7 +487,10 @@
       "event_name": "AuthorizeSecurityGroupIngress",
       "user": "arn:aws:iam::123456789012:user/g16a-d9-dev-jeon",
       "dst_port": [
-        5142
+        {
+          "gte": 5142,
+          "lte": 5142
+        }
       ],
       "expected_alert_count": 1,
       "expected_detection": {
