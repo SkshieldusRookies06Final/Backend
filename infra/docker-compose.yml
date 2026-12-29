@@ -203,6 +203,7 @@ services:
       G01_KAFKA: kafka:9092
       G01_KAFKA_CA: /certs/ca.crt
       G01_ES_URL: http://elasticsearch:9200
+      TEST_ELASTICSEARCH_CLUSTER: zerolog-g01   # 위 elasticsearch의 cluster.name과 같다. 시험용 ES인지 확인할 때 쓴다
       G01_KIBANA_URL: http://kibana:5601
       G01_REDIS_HOST: redis
       G01_NIFI_URL: https://nifi:8443
