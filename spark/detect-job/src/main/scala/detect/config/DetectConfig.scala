@@ -108,6 +108,15 @@ object DetectConfig {
       }
     }
 
+    // 체크포인트 폴더 — /tmp는 파드를 다시 만들 때 사라져 어디까지 읽었는지 잃는다. 배포에서는 PVC 경로를 넣는다
+    def getCheckpointDir(key: String, default: String): String = {
+      val v    = get(key, default)
+      val path = v.stripPrefix("file:").replaceAll("/+", "/")
+      if (path == "/tmp" || path.startsWith("/tmp/"))
+        errors += s"$key: /tmp 아래에 둘 수 없다 — 재시작하면 사라진다 (받은 값: $v)"
+      v
+    }
+
     // 배치 주기를 설정한다.
     def getTrigger(key: String, default: String): String = {
       val v = get(key, default)
@@ -131,7 +140,7 @@ object DetectConfig {
         password = required("DETECT_DB_PASSWORD"),
         connectTimeoutSeconds = getLong("DETECT_DB_TIMEOUT_SECONDS", 5, 1, 300).toInt
       ),
-      checkpointDir = get("DETECT_CHECKPOINT", s"${sys.props("user.home")}/.detect-job/checkpoint"),
+      checkpointDir = getCheckpointDir("DETECT_CHECKPOINT", s"${sys.props("user.home")}/.detect-job/checkpoint"),
       triggerInterval = getTrigger("DETECT_TRIGGER", "0 seconds"),
       startingOffsets = getStartingOffsets("DETECT_STARTING_OFFSETS", "earliest"),
       ruleWaitMillis = getLong("DETECT_RULE_WAIT_SECONDS", 60, 1, 3600) * 1000L,
