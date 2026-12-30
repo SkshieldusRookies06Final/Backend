@@ -1,0 +1,46 @@
+{
+  "description": "G17b-T-002 정상 로그 견본(CloudTrail 11건 · AWS WAF 10건) 및 규칙 일치 정상 활동 2건 기대 결과",
+  "normal_no_alert_ids": {
+    "cloudtrail": [
+      "g17b-norm-ct-01",
+      "g17b-norm-ct-02",
+      "g17b-norm-ct-03",
+      "g17b-norm-ct-04",
+      "g17b-norm-ct-05",
+      "g17b-norm-ct-06",
+      "g17b-norm-ct-07",
+      "g17b-norm-ct-08",
+      "g17b-norm-ct-09",
+      "g17b-norm-ct-10",
+      "g17b-norm-ct-11"
+    ],
+    "aws_waf": [
+      "g17b-norm-waf-01",
+      "g17b-norm-waf-02",
+      "g17b-norm-waf-03",
+      "g17b-norm-waf-04",
+      "g17b-norm-waf-05",
+      "g17b-norm-waf-06",
+      "g17b-norm-waf-07",
+      "g17b-norm-waf-08",
+      "g17b-norm-waf-09",
+      "g17b-norm-waf-10"
+    ]
+  },
+  "benign_matching_cases": [
+    {
+      "event_id": "g17b-benign-match-ct-01",
+      "expected_rule_id": "R-003",
+      "expected_priority": "P1",
+      "expected_group": {"name": "user", "value": "soc-daily-teardown"},
+      "note": "매일 클러스터 종료 작업의 DeleteLogGroup — 정상 활동이라도 R-003 조건 일치 시 알림 생성(요원이 BENIGN 종결)"
+    },
+    {
+      "event_id": "g17b-benign-match-waf-01",
+      "expected_rule_id": "R-010",
+      "expected_priority": "P2",
+      "expected_group": {"name": "src_ip", "value": "198.51.100.42"},
+      "note": "차단 목록 IP의 정상 경로(/) 재접근 deny + soc:blocklist — R-010 조건 일치 시 알림 생성"
+    }
+  ]
+}
