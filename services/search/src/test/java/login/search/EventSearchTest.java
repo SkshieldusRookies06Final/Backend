@@ -25,8 +25,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * G08a-T-003 단위 테스트 — 가짜 Elasticsearch(이 프로세스의 HTTP 서버)에 보낸 요청과 돌려준 응답의 모양을 본다.
- * 실제로 찾고 정렬하는지는 인수 시험(tests/acceptance/search/test_search_range.py)이 본다.
+ * G08a-T-003 · G08a-T-004 단위 테스트 — 가짜 Elasticsearch(이 프로세스의 HTTP 서버)에 보낸 요청과 돌려준 응답의 모양을 본다.
+ * 실제로 찾고 정렬하는지는 인수 시험(tests/acceptance/search/의 test_search_range.py · test_search_filters.py)이 본다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class EventSearchTest {
@@ -83,8 +83,12 @@ class EventSearchTest {
     }
 
     private JsonNode search(String from, String to) throws Exception {
+        return search(from, to, "");
+    }
+
+    private JsonNode search(String from, String to, String conditions) throws Exception {
         HttpResponse<String> res = http.send(
-                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/events?from=" + from + "&to=" + to))
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/events?from=" + from + "&to=" + to + conditions))
                         .header("X-User-Id", "kim01").build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(res.statusCode()).isEqualTo(200);
@@ -106,6 +110,30 @@ class EventSearchTest {
                  "sort":[{"@timestamp":"desc"},{"event_id":"desc"}],
                  "size":20,
                  "track_total_hits":true}"""));
+    }
+
+    @Test
+    void 준_조건을_모두_기간과_함께_정확히_같은_값으로_거른다() throws Exception {
+        // 값은 " Kim+a%/한"과 "ec2.amazonaws.com"이다. 앞의 빈칸 · 대문자를 바꾸지 않고 넘긴다.
+        search("2026-12-14T05:00:00Z", "2026-12-14T06:00:00Z",
+                "&cloud_account=012345678901&user=%20Kim%2Ba%25%2F%ED%95%9C&src_ip=ec2.amazonaws.com&source_type=cloudtrail");
+
+        assertThat(json.readTree(calls.getFirst().body()).at("/query")).isEqualTo(json.readTree("""
+                {"bool":{"filter":[
+                   {"range":{"@timestamp":{"gte":"2026-12-14T05:00:00Z","lt":"2026-12-14T06:00:00Z"}}},
+                   {"term":{"source_type":"cloudtrail"}},
+                   {"term":{"src_ip":"ec2.amazonaws.com"}},
+                   {"term":{"user":" Kim+a%/한"}},
+                   {"term":{"cloud_account":"012345678901"}}]}}"""));
+    }
+
+    @Test
+    void 준_조건만_거른다() throws Exception {
+        search("2026-12-14T05:00:00Z", "2026-12-14T06:00:00Z", "&user=kim");
+
+        assertThat(json.readTree(calls.getFirst().body()).at("/query/bool/filter")).isEqualTo(json.readTree("""
+                [{"range":{"@timestamp":{"gte":"2026-12-14T05:00:00Z","lt":"2026-12-14T06:00:00Z"}}},
+                 {"term":{"user":"kim"}}]"""));
     }
 
     @Test
