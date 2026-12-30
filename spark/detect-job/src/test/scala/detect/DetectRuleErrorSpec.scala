@@ -23,7 +23,7 @@ import org.scalatest.matchers.should.Matchers
  * G06a-T-004 — 평가 오류를 정규화 후 DLQ로(`RULE_ERROR`).
  *
  * 평가 UDF는 오류 · 사유를 결과 칸으로만 내고(부수효과 없음), `foreachBatch`의 `processBatch`가 그 칸을 보고
- * `alerts.new`와 DLQ로 갈라 쓴다. DLQ 메시지는 공통 계약대로다 — 값 `{"stage", "reason", "original"}` 세 칸 · 키 `source_type`.
+ * `alerts.new`와 DLQ로 갈라 쓴다. DLQ 메시지는 공통 계약대로다 — 값 `{"stage", "reason", "detail", "original"}` 네 칸 · 키 `source_type`.
  */
 final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll {
 
@@ -119,6 +119,7 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
     val message = mapper.readTree(value)
     message.get("stage").asText() shouldBe "detect"
     message.get("reason").asText() shouldBe "RULE_ERROR"
+    message.get("detail").asText() should startWith("R-004: ")        // 어느 규칙이 왜 실패했는지
     message.get("original").asText() shouldBe broken                  // 받은 이벤트 문자열 그대로
 
     alerts.size shouldBe 1                                            // 같은 배치의 정상 이벤트는 계속 처리된다
@@ -129,10 +130,10 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
   // 2. DLQ 형식 · 다음 이벤트 계속
   // ---------------------------------------------------------------------------
 
-  "DLQ 메시지" should "값은 stage · reason · original 세 칸뿐이고 original 은 JSON으로 풀지 않은 문자열이다" in {
+  "DLQ 메시지" should "값은 stage · reason · detail · original 네 칸뿐이고 original 은 JSON으로 풀지 않은 문자열이다" in {
     val broken = badRaw("e1")
     val (_, dlq) = runBatch(Vector(RawRule), Seq(broken))
-    fieldNames(dlq.head._2) shouldBe Vector("stage", "reason", "original")
+    fieldNames(dlq.head._2) shouldBe Vector("stage", "reason", "detail", "original")
     mapper.readTree(dlq.head._2).get("original").isTextual shouldBe true
   }
 
@@ -142,6 +143,15 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
     alerts shouldBe empty
     dlq.size shouldBe 1
     mapper.readTree(dlq.head._2).get("original").asText() shouldBe listUser
+  }
+
+  it should "규칙 여럿이 오류면 detail 에 실패한 규칙을 모두 적는다" in {
+    val both = event("e1") { n => n.put("raw", "not json"); n.putArray("user").add("admin-kim") } // R-004 · R-005 둘 다 오류
+    val (_, dlq) = runBatch(Vector(RawRule, ContainsRule), Seq(both))
+    dlq.size shouldBe 1
+    val detail = mapper.readTree(dlq.head._2).get("detail").asText()
+    detail should include("R-004: ")
+    detail should include("R-005: ")
   }
 
   it should "오류 난 이벤트 뒤의 이벤트도 대어 본다(멈추지 않는다)" in {
@@ -276,6 +286,8 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
 
     dlq.size shouldBe 1
     dlq.head._1 shouldBe null
-    mapper.readTree(dlq.head._2).get("original").asText() shouldBe "{not json"
+    val message = mapper.readTree(dlq.head._2)
+    message.get("detail").asText() should startWith("이벤트를 대조할 수 없다")   // 규칙에 대어 보기 전이라 규칙 번호가 없다
+    message.get("original").asText() shouldBe "{not json"
   }
 }
