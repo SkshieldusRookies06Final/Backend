@@ -123,8 +123,6 @@ object DetectJob {
     val refresher = new RuleRefresher(loader)
     refresher.start()
 
-    // 규칙 변경 토픽 — 메시지가 한 건이라도 오면(모양과 상관없이) 다음 tick에 다시 읽게 한다. 약속한 모양이 아니면 운영 경보를 낸다.
-    // 신호 말고는 다시 읽을 길이 없으므로 이 질의가 죽으면 작업 전체를 멈춘다(아래 awaitAnyTermination) — 다시 뜨면 시작할 때 규칙을 읽는다
     val rulesChangedWatcher = new RulesChangedWatcher(OpsAlarmSink.OperationLog)
     val rulesChangedQuery = KafkaIO.rulesChangedSource(spark, config).writeStream
       .foreachBatch { (messages: DataFrame, batchId: Long) =>
