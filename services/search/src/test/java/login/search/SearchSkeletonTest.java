@@ -59,7 +59,7 @@ class SearchSkeletonTest {
 
     @Test
     void 사용자_식별자가_있으면_거르지_않는다() throws Exception {
-        // 검색은 G08a-T-003이 만든다. 지금은 401이 아니기만 하면 된다.
+        // 기간이 없는 요청의 응답은 G-08c가 정한다. 여기서는 401이 아니기만 하면 된다.
         assertThat(get("/events", "kim01").statusCode()).isNotEqualTo(401);
     }
 
