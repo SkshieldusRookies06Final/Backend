@@ -70,18 +70,28 @@ class AwsWafNormalizeTest {
 
     @Test
     void all100AwsWafSamplesMatchExpected26Fields() throws Exception {
+        assertSamplesMatchExpected("waf_samples_100.jsonl", "waf_normalized_expected_100.ndjson", 100);
+    }
+
+    // 실제 로그에만 있던 구조(labels 키 없음, 그룹 안의 BLOCK, 규칙 상세, oversizeFields)를 본뜬 가짜 값 견본
+    @Test
+    void realShapeAwsWafSamplesMatchExpected26Fields() throws Exception {
+        assertSamplesMatchExpected("waf_samples_real_shape.jsonl", "waf_normalized_expected_real_shape.ndjson", 4);
+    }
+
+    private static void assertSamplesMatchExpected(String samples, String expectedFile, int count) throws Exception {
         TestRunner execRunner = buildExecuteScript("ExecuteScript");
         TestRunner joltRunner = buildJolt();
         TestRunner evalRunner = buildEvalJsonPath();
         TestRunner ingestRunner = buildExecuteScript("Set ingested_at");
 
-        List<String> rawLines = Files.readAllLines(Path.of("src/test/resources/waf_samples_100.jsonl"), StandardCharsets.UTF_8)
+        List<String> rawLines = Files.readAllLines(Path.of("src/test/resources", samples), StandardCharsets.UTF_8)
                 .stream().filter(l -> !l.isBlank()).toList();
-        List<String> expLines = Files.readAllLines(Path.of("src/test/resources/waf_normalized_expected_100.ndjson"), StandardCharsets.UTF_8)
+        List<String> expLines = Files.readAllLines(Path.of("src/test/resources", expectedFile), StandardCharsets.UTF_8)
                 .stream().filter(l -> !l.isBlank()).toList();
 
-        assertEquals(100, rawLines.size());
-        assertEquals(100, expLines.size());
+        assertEquals(count, rawLines.size());
+        assertEquals(count, expLines.size());
 
         for (int i = 0; i < rawLines.size(); i++) {
             execRunner.enqueue(
@@ -89,34 +99,34 @@ class AwsWafNormalizeTest {
                     Map.of("kafka.topic", "logs.raw.waf", "test.row", String.valueOf(i))
             );
         }
-        execRunner.run(100);
+        execRunner.run(count);
         List<MockFlowFile> execFail = execRunner.getFlowFilesForRelationship("failure");
         assertEquals(0, execFail.size(), () -> "ExecuteScript failures: " + execFail.size()
                 + " first=" + execFail.get(0).getAttribute("test.row")
                 + " reason=" + execFail.get(0).getAttribute("normalize.failure.reason")
                 + " field=" + execFail.get(0).getAttribute("normalize.failure.field"));
         List<MockFlowFile> afterExec = execRunner.getFlowFilesForRelationship("success");
-        assertEquals(100, afterExec.size());
+        assertEquals(count, afterExec.size());
 
         for (MockFlowFile ff : afterExec) joltRunner.enqueue(ff.toByteArray(), ff.getAttributes());
-        joltRunner.run(100);
+        joltRunner.run(count);
         List<MockFlowFile> afterJolt = joltRunner.getFlowFilesForRelationship("success");
-        assertEquals(100, afterJolt.size());
+        assertEquals(count, afterJolt.size());
 
         for (MockFlowFile ff : afterJolt) evalRunner.enqueue(ff.toByteArray(), ff.getAttributes());
-        evalRunner.run(100);
+        evalRunner.run(count);
         List<MockFlowFile> afterEval = evalRunner.getFlowFilesForRelationship("matched");
-        assertEquals(100, afterEval.size());
+        assertEquals(count, afterEval.size());
 
         for (MockFlowFile ff : afterEval) ingestRunner.enqueue(ff.toByteArray(), ff.getAttributes());
-        ingestRunner.run(100);
+        ingestRunner.run(count);
         List<MockFlowFile> failFiles = ingestRunner.getFlowFilesForRelationship("failure");
         assertEquals(0, failFiles.size(), () -> "Set ingested_at failures: " + failFiles.size()
                 + " first=" + failFiles.get(0).getAttribute("test.row")
                 + " reason=" + failFiles.get(0).getAttribute("normalize.failure.reason")
                 + " field=" + failFiles.get(0).getAttribute("normalize.failure.field"));
         List<MockFlowFile> afterIngest = ingestRunner.getFlowFilesForRelationship("success");
-        assertEquals(100, afterIngest.size());
+        assertEquals(count, afterIngest.size());
 
         JsonSlurper slurper = new JsonSlurper();
         for (MockFlowFile ff : afterIngest) {
