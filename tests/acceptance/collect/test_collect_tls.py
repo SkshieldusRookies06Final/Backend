@@ -1,13 +1,15 @@
-# G13b-T-001 인수 시험
+# G13b-T-001 · G13b-T-002 인수 시험
 # 기준: Document docs/stories/G-13b.md 인수조건
 #   - test_collect_plain_connection_is_rejected
 #   - test_collect_untrusted_cert_is_rejected
+#   - test_collect_rejects_unlisted_sender (NLB가 있는 클라우드에서만 돈다)
 # 전제: TLS 바깥 리스너가 있는 Kafka와 logs.raw.waf 토픽
-#   COLLECT_ENDPOINT : 수집 엔드포인트 주소 (기본값 127.0.0.1:5140)
+#   COLLECT_ENDPOINT : 수집 엔드포인트 주소 (기본값 127.0.0.1:5140). 브로커가 여럿이면 쉼표로 잇는다
 #   COLLECT_CA_PATH  : 믿을 인증서 파일 경로 (필수)
 
 import json
 import os
+import socket
 import time
 from uuid import uuid4
 
@@ -21,6 +23,7 @@ RAW_TOPIC = "logs.raw.waf"
 BATCH_MAX_BYTES = 1048576
 READ_LIMIT_SECONDS = 30
 TAIL_COUNT = 1000  # 파티션마다 끝에서 몇 건까지 찾아볼지
+CONNECT_LIMIT_SECONDS = 5  # 허용하지 않은 주소에서 연결을 기다리는 시간
 
 # 브로커와 관계없는 인증서(공개 부분만 있음). 이것만 믿으면 브로커를 믿지 않게 된다
 UNTRUSTED_CA = """\
@@ -129,3 +132,31 @@ def test_collect_untrusted_cert_is_rejected(ca_path, tmp_path):
         e.code() == KafkaError._SSL and "certificate verify failed" in e.str() for e in errors
     ), f"인증서 때문에 거절된 것이 아님: {errors}"
     assert_only_trusted_arrives(run_id, ca_path)
+
+
+def try_connect(address):
+    """TCP 연결만 해 보고 결과를 돌려준다. 데이터는 보내지 않는다."""
+    host, port = address.rsplit(":", 1)
+    try:
+        socket.create_connection((host, int(port)), timeout=CONNECT_LIMIT_SECONDS).close()
+    except TimeoutError:
+        return "timeout"
+    except OSError as e:
+        return f"{type(e).__name__}: {e}"
+    return "connected"
+
+
+@pytest.mark.skipif(
+    "COLLECT_ENDPOINT" not in os.environ,
+    reason="로컬에는 NLB가 없음. COLLECT_ENDPOINT에 NLB 주소를 넣고 허용하지 않은 주소에서 돌린다",
+)
+def test_collect_rejects_unlisted_sender(ca_path):
+    """허용하지 않은 주소에서는 연결이 맺어지지 않아 raw 토픽에 0건이다."""
+    addresses = [a.strip() for a in ENDPOINT.split(",") if a.strip()]
+    results = {address: try_connect(address) for address in addresses}
+    # 보안 그룹이 막으면 응답이 없다. 주소를 잘못 적었거나 서버가 거절한 것은 통과로 보지 않는다
+    assert set(results.values()) == {"timeout"}, f"보안 그룹에 막힌 것이 아님: {results}"
+
+    # 이 주소에서는 토픽을 읽을 수도 없어, 브로커의 확인(ack)이 없는 것으로 0건을 본다
+    delivered, errors = send_one(make_raw(uuid4().hex, "unlisted"), ca_path)
+    assert not delivered, f"허용하지 않은 주소에서 보낸 건이 저장됨: {errors}"
