@@ -47,7 +47,8 @@ EXPECTED_RULE_PRIORITIES: dict[str, str] = {
 def test_g17a_seed_rules_metadata_and_constraints() -> None:
     """95_seed_rules.sql 및 규칙별 SQL 파일의 G-17a 18개 필수 규칙 메타데이터·분리·제약을 끝까지 검증한다."""
     rules = load_seed_rules(SEED_SQL_PATH)
-    by_id = {rule.id: rule for rule in rules}
+    g17a_rules = [rule for rule in rules if "g17a" in rule.source_file.parts]
+    by_id = {rule.id: rule for rule in g17a_rules}
     failures: list[str] = []
 
     missing_ids = sorted(set(EXPECTED_RULE_PRIORITIES) - set(by_id))
@@ -55,9 +56,9 @@ def test_g17a_seed_rules_metadata_and_constraints() -> None:
     if missing_ids:
         failures.append(f"[전체] 누락된 규칙: {missing_ids}")
     if extra_ids:
-        failures.append(f"[전체] 기대하지 않은 규칙: {extra_ids}")
+        failures.append(f"[전체] g17a 시드 폴더에 기대하지 않은 규칙: {extra_ids}")
     if "R-010" in by_id:
-        failures.append("[R-010] R-010은 G17b-T-001 범위이다")
+        failures.append("[R-010] R-010은 rules/g17b/ 범위이다")
 
     source_files: dict[Path, list[str]] = {}
     for rule_id, expected_priority in EXPECTED_RULE_PRIORITIES.items():
