@@ -1,0 +1,8 @@
+# 비밀 파일(.env.secrets)이 이미지에 들어가지 않게 빌드에 필요한 것만 보낸다.
+*
+!gradlew
+!settings.gradle
+!build.gradle
+!gradle
+!services
+**/build
