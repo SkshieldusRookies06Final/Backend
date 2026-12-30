@@ -3,7 +3,8 @@
 #   test_collect_web_same_line_twice_is_two_events
 #   test_collect_web_no_ack_resends_after_broker_back  LOAD=1을 줄 때만. Elasticsearch 7.10에 1건인지까지 본다
 # 저장소의 fluent-bit.conf와 normalize.json을 그대로 쓴다. g24n-으로 시작하는 것을 만들고 끝나면 지운다.
-# 데이터 보강(G-04c)이 들어온 흐름은 PostgreSQL · Redis가 있어야 떠서 이 시험으로 볼 수 없다. 그때는 컴포즈에서 본다.
+# 정규화 흐름에 데이터 보강(G-04c)이 있으면 PostgreSQL 17 · Redis 8.2도 띄우고 자산 · 국가가 붙는지 본다.
+#   JDBC 드라이버는 Maven Central에서 받는다. 받을 수 없는 곳이면 JDBC_JAR=<경로>를 준다
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,13 +14,17 @@ LOAD="${LOAD:-0}"
 # 적재 흐름과 색인 틀(G-05a). develop에 들어오기 전에는 꺼낸 파일의 경로를 준다
 LOAD_FLOW="${LOAD_FLOW:-$HERE/../nifi/flows/default/load.json}"
 ES_TEMPLATE="${ES_TEMPLATE:-$HERE/../elasticsearch/events-template.json}"
+NORMALIZE="$HERE/../nifi/flows/default/normalize.json"
+ENRICH=0
+if grep -Eq '"name" ?: ?"Enrich"' "$NORMALIZE"; then ENRICH=1; fi
+unset NIFI_DB_PASSWORD # 아래에서 시험용으로 만든다
 PY="$(command -v python3 || command -v python)"
 "$RT" info >/dev/null 2>&1 || { echo "[중단] $RT 가 응답하지 않는다. RUNTIME=nerdctl처럼 준다"; exit 2; }
 if [ "$LOAD" = 1 ] && { [ ! -f "$LOAD_FLOW" ] || [ ! -f "$ES_TEMPLATE" ]; }; then echo "[중단] 적재 흐름이나 색인 틀이 없다. LOAD_FLOW · ES_TEMPLATE을 준다"; exit 2; fi
 W="$(mktemp -d "$HERE/.g24n.XXXXXX")" # Docker가 볼 수 있는 곳이어야 해서 /tmp를 쓰지 않는다
 RUN="g24n$(date +%s)"
 clean() {
-  "$RT" rm -fv g24n-nifi g24n-fb g24n-juice g24n-kafka g24n-es >/dev/null 2>&1 || true
+  "$RT" rm -fv g24n-nifi g24n-fb g24n-juice g24n-kafka g24n-es g24n-pg g24n-redis >/dev/null 2>&1 || true
   "$RT" volume rm g24n-logs g24n-buffer >/dev/null 2>&1 || true
   "$RT" network rm g24n-net >/dev/null 2>&1 || true
 }
@@ -72,7 +77,42 @@ for t in logs.raw.trail logs.raw.waf logs.raw.juice logs.normalized logs.dlq.pre
   kbin kafka-topics.sh --create --topic "$t" --partitions 3 --replication-factor 1 >/dev/null
 done
 
-FLOWS=("$HERE/../nifi/flows/default/normalize.json")
+NIFI_ARGS=()
+if [ "$ENRICH" = 1 ]; then
+  echo "== 데이터 보강에 쓰는 PostgreSQL · Redis"
+  mkdir "$W/drivers"
+  JAR="$W/drivers/postgresql-42.7.15.jar" # normalize.json이 찾는 이름
+  if [ -n "${JDBC_JAR:-}" ]; then cp "$JDBC_JAR" "$JAR"; else
+    curl -fsSL -m 60 -o "$JAR" https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.15/postgresql-42.7.15.jar \
+      || { echo "[중단] JDBC 드라이버를 받지 못했다. JDBC_JAR=<경로>를 준다"; exit 2; }
+  fi
+  # G-03의 NiFi 이미지가 대조하는 값과 같다
+  [ "$("$PY" -c 'import hashlib, sys; print(hashlib.sha1(open(sys.argv[1], "rb").read()).hexdigest())' "$JAR")" = b914f940d45e3a661e9faab38b0091f432b65c27 ] \
+    || { echo "[중단] JDBC 드라이버의 해시가 다르다"; exit 2; }
+  chmod 755 "$W/drivers"; chmod 644 "$JAR"
+  NIFI_ARGS=(-v "$W/drivers:/opt/nifi/nifi-current/drivers:ro")
+  NIFI_DB_PASSWORD="$(openssl rand -hex 16)"
+  export NIFI_DB_PASSWORD
+  # postgres:5432 · redis:6379는 normalize.json의 기본 주소다. 저장소의 초기화 파일을 그대로 쓴다
+  "$RT" run -d --name g24n-pg --network g24n-net --network-alias postgres -v "$HERE/../../data/postgres-init:/docker-entrypoint-initdb.d:ro" \
+    -e POSTGRES_USER=zerolog -e POSTGRES_DB=zerolog -e "POSTGRES_PASSWORD=$NIFI_DB_PASSWORD" -e "NIFI_DB_PASSWORD=$NIFI_DB_PASSWORD" \
+    -e "AUTH_DB_PASSWORD=$NIFI_DB_PASSWORD" -e "DETECT_DB_PASSWORD=$NIFI_DB_PASSWORD" -e "ALERT_DB_PASSWORD=$NIFI_DB_PASSWORD" \
+    -e "REPORT_DB_PASSWORD=$NIFI_DB_PASSWORD" -e "ML_EXPORT_DB_PASSWORD=$NIFI_DB_PASSWORD" postgres:17-alpine >/dev/null
+  "$RT" run -d --name g24n-redis --network g24n-net --network-alias redis redis:8.2 redis-server --appendonly no --save "" >/dev/null
+  for i in $(seq 1 61); do
+    "$RT" exec g24n-pg pg_isready -q -h 127.0.0.1 -U zerolog && break # 초기화가 끝나야 TCP가 열린다
+    [ "$i" -le 60 ] || { echo "[중단] PostgreSQL이 뜨지 않는다"; "$RT" logs --tail 15 g24n-pg; exit 2; }
+    sleep 2
+  done
+  # juice-shop 자산이 초기 데이터에 없으면(G-04) 시험용으로 넣는다. 203.0.113.0/24는 문서용 주소라 국가를 정해 둔다
+  "$RT" exec g24n-pg psql -q -v ON_ERROR_STOP=1 -U zerolog -d zerolog \
+    -c "INSERT INTO enrich.assets (host_value, asset_name, asset_criticality) VALUES ('juice-shop', 'Juice Shop', 'high') ON CONFLICT DO NOTHING" \
+    -c "DELETE FROM enrich.geoip WHERE network && '203.0.113.0/24'" \
+    -c "INSERT INTO enrich.geoip (network, country_code) VALUES ('203.0.113.0/24', 'KR')" \
+    || { echo "[중단] 시험 데이터를 넣지 못했다"; "$RT" logs --tail 15 g24n-pg; exit 2; }
+fi
+
+FLOWS=("$NORMALIZE")
 if [ "$LOAD" = 1 ]; then
   FLOWS+=("$LOAD_FLOW")
   # elasticsearch:9200은 load.json의 기본 주소다
@@ -92,7 +132,7 @@ fi
 echo "== NiFi에 흐름 올리기(몇 분 걸린다)"
 NIFI_PASSWORD="$(openssl rand -hex 16)"
 export NIFI_PASSWORD
-"$RT" run -d --name g24n-nifi --network g24n-net -p "127.0.0.1:$NIFI_PORT:8443" \
+"$RT" run -d --name g24n-nifi --network g24n-net ${NIFI_ARGS[@]+"${NIFI_ARGS[@]}"} -p "127.0.0.1:$NIFI_PORT:8443" \
   -e NIFI_WEB_HTTPS_PORT=8443 -e "NIFI_WEB_PROXY_HOST=127.0.0.1:$NIFI_PORT" -e NIFI_JVM_HEAP_MAX=1g \
   -e SINGLE_USER_CREDENTIALS_USERNAME=admin -e SINGLE_USER_CREDENTIALS_PASSWORD="$NIFI_PASSWORD" apache/nifi:2.13.0 >/dev/null
 "$PY" - "https://127.0.0.1:$NIFI_PORT/nifi-api" "${FLOWS[@]}" <<'PY' || { echo "[중단] 흐름을 올리지 못했다"; "$RT" logs --tail 15 g24n-nifi; exit 2; }
@@ -141,6 +181,24 @@ for path in paths:
     form += f'--{mark}\r\nContent-Disposition: form-data; name="file"; filename="{name}.json"\r\nContent-Type: application/json\r\n\r\n'
     body = form.encode() + open(path, "rb").read() + f"\r\n--{mark}--\r\n".encode()
     pg = json.loads(call("POST", "/process-groups/root/process-groups/upload", body, "multipart/form-data; boundary=" + mark))["id"]
+
+    secret = os.environ.get("NIFI_DB_PASSWORD")
+    if secret and name == "normalize": # 비밀 값은 흐름 파일에 없어 올린 뒤에 넣는다
+        cid = json.loads(call("GET", f"/process-groups/{pg}"))["component"]["parameterContext"]["id"]
+        ctx_now = json.loads(call("GET", f"/parameter-contexts/{cid}"))
+        change = {"parameter": {"name": "NIFI_DB_PASSWORD", "value": secret, "sensitive": True}}
+        req = json.loads(call("POST", f"/parameter-contexts/{cid}/update-requests",
+                              {"id": cid, "revision": ctx_now["revision"], "component": {"id": cid, "parameters": [change]}}))["request"]["requestId"]
+        for i in range(60):
+            state = json.loads(call("GET", f"/parameter-contexts/{cid}/update-requests/{req}"))["request"]
+            if state.get("complete"):
+                break
+            time.sleep(1)
+        else:
+            sys.exit("DB 비밀번호 파라미터가 1분 안에 바뀌지 않았다")
+        call("DELETE", f"/parameter-contexts/{cid}/update-requests/{req}")
+        if state.get("failureReason"):
+            sys.exit(f"DB 비밀번호 파라미터를 넣지 못했다: {state['failureReason']}")
 
     call("PUT", f"/flow/process-groups/{pg}/controller-services", {"id": pg, "state": "ENABLED", "disconnectedNodeAcknowledged": False})
     for i in range(60):
@@ -204,5 +262,5 @@ read_topic logs.normalized > "$W/events"
 read_topic logs.dlq.pre-normalize > "$W/dlq"
 
 echo "== 대조"
-"$PY" "$HERE/check_web_events.py" "$RUN" "$W/raw" "$W/events" "$W/dlq" "${ARGS[@]}" \
+ENRICH="$ENRICH" "$PY" "$HERE/check_web_events.py" "$RUN" "$W/raw" "$W/events" "$W/dlq" "${ARGS[@]}" \
   || { echo "실패한 항목이 있다. NiFi 로그:"; "$RT" exec g24n-nifi sh -c "grep -E 'ERROR|WARN' logs/nifi-app.log | tail -15"; exit 1; }

@@ -1,9 +1,11 @@
 """raw 토픽과 정규화 토픽을 대조한다. test_web_normalize.sh가 부른다.
 
 check_web_events.py <실행 이름> <raw> <정규화> <DLQ> <event-schema.json> [Elasticsearch 검색 결과]
+환경 변수 ENRICH=1이면 자산 · 국가(G-04c)도 본다.
 """
 import hashlib
 import json
+import os
 import re
 import sys
 
@@ -41,6 +43,9 @@ check("틀린 로그인은 failure이고 출발지가 있다", bool(login) and a
     e["action"] == "failure" and re.fullmatch(r"[0-9a-fA-F.:]+", e["src_ip"] or "") for e in login), str([e["message"] for e in login[:1]]))
 check("다른 주소의 401은 failure가 아니다", bool(other) and all(e["action"] is None for e in other))
 check("시각은 읽은 시각이 아니라 로그 줄의 시각이다", bool(same) and {e["@timestamp"] for e in same} == {"2026-12-30T01:00:00Z"})
+if os.environ.get("ENRICH") == "1":
+    check("자산 이름 · 중요도와 출발지 국가가 붙는다", bool(same) and all(e["asset_name"] and e["asset_criticality"] for e in events)
+          and {e["src_country"] for e in same} == {"KR"}, str([(e["asset_name"], e["asset_criticality"], e["src_country"]) for e in same[:1]]))
 check("DLQ로 간 것이 없다", not dlq, f"{len(dlq)}건")
 
 if len(paths) > 4:

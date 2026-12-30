@@ -9,7 +9,7 @@
 | `docker-compose.yml` | Fluent Bit 5.2.1 컨테이너 |
 | `install.sh` | 관제 대상 EC2에 설치하고 시작한다 |
 | `test_web_log.sh` | 인수조건 시험. 실제 Kafka(TLS) · Juice Shop을 띄운다 |
-| `test_web_normalize.sh` | 정규화 인수조건 시험(G24-T-002). 여기에 NiFi를 더 띄워 정규화 토픽까지 본다. `LOAD=1`이면 Elasticsearch까지 본다. 대조는 `check_web_events.py`가 한다 |
+| `test_web_normalize.sh` | 정규화 인수조건 시험(G24-T-002). 여기에 NiFi를 더 띄워 정규화 토픽까지 본다. `LOAD=1`이면 Elasticsearch까지 본다. 흐름에 데이터 보강(G-04c)이 있으면 PostgreSQL · Redis도 띄워 자산과 국가까지 본다. 대조는 `check_web_events.py`가 한다 |
 | `test_offline.sh` | 설정이 명세대로인지, 설치 스크립트가 실패를 잡는지. Docker가 없어도 된다 |
 
 ## 설치
@@ -41,4 +41,5 @@ bash collect/fluent-bit/test_web_log.sh    # 올리기 전에. nerdctl이면 RUN
 bash collect/fluent-bit/test_web_normalize.sh   # normalize.json을 고쳤을 때
 LOAD=1 bash collect/fluent-bit/test_web_normalize.sh   # 브로커가 꺼졌다 켜져도 Elasticsearch에 1건인지
 ```
+JDBC 드라이버는 Maven Central에서 받는다. 막힌 곳이면 `JDBC_JAR=<경로>`를 준다.
 `LOAD=1`은 적재 흐름(G-05a)을 쓴다. `develop`에 들어오기 전에는 `LOAD_FLOW` · `ES_TEMPLATE`으로 파일을 준다.
