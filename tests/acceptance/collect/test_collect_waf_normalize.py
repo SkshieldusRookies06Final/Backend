@@ -13,8 +13,8 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
-import pytest
 from confluent_kafka import Consumer, Producer, TopicPartition
+from normalize_support import DLQ_TOPIC, end_offsets, make_raw_log, read_messages
 
 KAFKA = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
 RAW_TOPIC = "logs.raw.waf"
@@ -259,12 +259,17 @@ def test_collect_awswaf_sample_normalizes():
     consumer = _new_consumer(run_id)
 
     try:
-        consumer.assign(normalized_end_offsets(consumer))
+        # 정규화 토픽과 DLQ를 같이 읽어 DLQ로 빠진 것이 없는지도 봄
+        consumer.assign(end_offsets(consumer, NORMALIZED_TOPIC) + end_offsets(consumer, DLQ_TOPIC))
         for raw, _ in samples:
             send_raw_log(producer, raw, 1)
-        events = read_waf_events(consumer, run_id, len(samples))
+        messages = read_messages(consumer, run_id, len(samples))
     finally:
         consumer.close()
+
+    # 정규화 100건 · DLQ 0건
+    assert [m.topic() for m in messages] == [NORMALIZED_TOPIC] * len(samples)
+    events = [json.loads(m.value()) for m in messages]
 
     by_raw = {ev["raw"]: ev for ev in events}
     assert len(by_raw) == len(samples)
@@ -277,7 +282,6 @@ def test_collect_awswaf_sample_normalizes():
         assert actual == expected
 
     check_event_schema(events)
-    pytest.xfail("정규화 전 DLQ 토픽 연결(G-04b · G13a-T-003) 전이라 DLQ 0건 조건 보류")
 
 
 def test_collect_waf_count_keeps_label():
@@ -310,3 +314,82 @@ def test_collect_waf_count_keeps_label():
     assert event["source_type"] == "aws_waf"
     assert event["action"] == "allow"
     assert event["rule_labels"] == [label]
+
+
+# G13a-T-003: 로그 소스는 토픽으로만 정하고, 헤더와 메시지 키는 보지 않는지 확인
+def test_collect_topic_sets_source():
+    run_id = uuid4().hex
+    raw = make_raw_log(run_id, "192.0.2.10")    # CloudTrail 견본 한 건
+    producer = Producer({"bootstrap.servers": KAFKA})
+    consumer = _new_consumer(run_id)
+    delivery_errors = []
+
+    try:
+        # 보내기 전에 두 토픽의 끝 위치를 잡아 이번에 생긴 메시지만 읽음
+        consumer.assign(end_offsets(consumer, NORMALIZED_TOPIC) + end_offsets(consumer, DLQ_TOPIC))
+
+        # 헤더와 키에는 일부러 틀린 로그 소스(aws_waf)를 적음
+        producer.produce(
+            "logs.raw.trail",
+            value=raw,
+            key="aws_waf",
+            headers={"X-Log-Source": "aws_waf"},
+            on_delivery=lambda error, _message: delivery_errors.append(error),
+        )
+        assert producer.flush(10) == 0, "전송 결과를 받지 못함"
+        assert delivery_errors == [None], f"Kafka 전송 결과: {delivery_errors}"
+
+        messages = read_messages(consumer, run_id, 1)
+    finally:
+        consumer.close()    # 시험이 실패해도 연결을 닫음
+
+    # 정규화 1건 · DLQ 0건
+    assert [m.topic() for m in messages] == [NORMALIZED_TOPIC]
+
+    # 헤더와 키가 aws_waf여도 토픽대로 cloudtrail이어야 함
+    event = json.loads(messages[0].value())
+    assert event["source_type"] == "cloudtrail"
+    assert event["raw"] == raw.decode("utf-8")
+
+
+# G13a-T-003: WAF 토픽에 잘못 들어온 본문이 사유와 함께 DLQ로 가는지 확인
+def test_collect_wrong_topic_body_goes_to_dlq():
+    run_id = uuid4().hex
+    cloudtrail = make_raw_log(run_id, "192.0.2.10")    # JSON이지만 WAF 필수값(timestamp)이 없음
+    not_json = f"this is not json {run_id}".encode("utf-8")
+    producer = Producer({"bootstrap.servers": KAFKA})
+    consumer = _new_consumer(run_id)
+
+    try:
+        consumer.assign(end_offsets(consumer, NORMALIZED_TOPIC) + end_offsets(consumer, DLQ_TOPIC))
+
+        # send_raw_log는 logs.raw.waf로 보내고 브로커의 확인까지 검사함
+        send_raw_log(producer, cloudtrail, 1)
+        send_raw_log(producer, not_json, 1)
+
+        messages = read_messages(consumer, run_id, 2)
+    finally:
+        consumer.close()
+
+    # 정규화 0건 · DLQ 2건
+    assert [m.topic() for m in messages] == [DLQ_TOPIC] * 2
+
+    # 도착 순서와 상관없이 원본으로 짝을 찾아 값 전체를 비교함
+    results = {}
+    for m in messages:
+        body = json.loads(m.value())
+        results[body["original"]] = body
+        assert m.key() == b"aws_waf"    # 메시지 키는 읽은 토픽의 로그 소스 값
+
+    assert results == {
+        cloudtrail.decode("utf-8"): {
+            "stage": "normalize",
+            "reason": "MISSING_REQUIRED",
+            "original": cloudtrail.decode("utf-8"),
+        },
+        not_json.decode("utf-8"): {
+            "stage": "normalize",
+            "reason": "PARSE_ERROR",
+            "original": not_json.decode("utf-8"),
+        },
+    }
