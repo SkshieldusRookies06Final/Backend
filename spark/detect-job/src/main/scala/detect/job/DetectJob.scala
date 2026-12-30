@@ -65,7 +65,12 @@ object DetectJob {
         .where(col("out.ruleError").isNotNull)
         .select(
           col("out.sourceType").as("key"),   // UDF가 이미 읽은 source_type — 원본 이벤트를 다시 파싱하지 않는다
-          to_json(struct(lit(DlqStage).as("stage"), lit(RuleErrorCode).as("reason"), col("json").as("original"))).as("value")
+          to_json(struct(
+            lit(DlqStage).as("stage"),
+            lit(RuleErrorCode).as("reason"),
+            col("out.ruleError").as("detail"),   // 어느 규칙이 왜 실패했는지(사람이 읽는 글)
+            col("json").as("original")
+          )).as("value")
         )
 
       write(alerts, batchId)
