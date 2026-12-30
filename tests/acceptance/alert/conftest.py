@@ -38,6 +38,13 @@ def as_agent(gateway):
     return lambda agent, path: gateway.get(path, headers=agent_headers(agent))
 
 
+@pytest.fixture
+def confirm(gateway):
+    """화면이 NEW 알림을 열 때처럼 확인을 부른다(G-19b)."""
+    return lambda agent, alert_id: gateway.request(
+        "PATCH", f"/alerts/{alert_id}", json={"status": "ACK"}, headers=agent_headers(agent))
+
+
 class Alerts:
     def __init__(self, query):
         self.query = query

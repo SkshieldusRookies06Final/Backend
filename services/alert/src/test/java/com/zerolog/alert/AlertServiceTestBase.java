@@ -60,8 +60,18 @@ public abstract class AlertServiceTestBase {
 
     /** 요원 한 명으로 GET을 부르고 상태 코드와 JSON 본문을 돌려준다. */
     protected Response get(String path, String userId) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("X-User-Id", userId).GET().build();
+        return send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("X-User-Id", userId).GET().build());
+    }
+
+    /** 요원 한 명으로 JSON 본문을 실어 PATCH를 부른다. */
+    protected Response patch(String path, String userId, String body) throws Exception {
+        return send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("X-User-Id", userId).header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(body)).build());
+    }
+
+    private static Response send(HttpRequest request) throws Exception {
         HttpResponse<String> r = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         return new Response(r.statusCode(), r.body().isEmpty() ? null : JSON.readTree(r.body()));
     }

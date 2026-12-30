@@ -13,7 +13,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** G19a-T-001 — PostgreSQL에 닿지 못하면 상세는 503 STORE_UNAVAILABLE이다. 아무것도 듣지 않는 포트를 DB 주소로 준다. */
+/** G19a-T-001 — PostgreSQL에 닿지 못하면 상세와 확인(G19b-T-001)은 503 STORE_UNAVAILABLE이다. 아무것도 듣지 않는 포트를 DB 주소로 준다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AlertDetailStoreDownTest {
 
@@ -31,10 +31,21 @@ class AlertDetailStoreDownTest {
 
     @Test
     void detailIs503WhenStoreIsDown() throws Exception {
-        HttpResponse<String> r = HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/alerts/1"))
-                        .header("X-User-Id", "agent-a").GET().build(),
-                HttpResponse.BodyHandlers.ofString());
+        assertStoreUnavailable(request().GET().build());
+    }
+
+    @Test
+    void confirmIs503WhenStoreIsDown() throws Exception {
+        assertStoreUnavailable(request().header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"status\":\"ACK\"}")).build());
+    }
+
+    private HttpRequest.Builder request() {
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/alerts/1")).header("X-User-Id", "agent-a");
+    }
+
+    private static void assertStoreUnavailable(HttpRequest request) throws Exception {
+        HttpResponse<String> r = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(r.statusCode()).isEqualTo(503);
         assertThat(r.body()).contains("\"code\":\"STORE_UNAVAILABLE\"");
     }
