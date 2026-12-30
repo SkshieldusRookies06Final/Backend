@@ -39,6 +39,14 @@ services:
       timeout: 3s
       retries: 30
 
+  # 보고·검증 서비스(G14a-T-002). 밖에는 열지 않고 게이트웨이를 거쳐 받는다.
+  report:
+    build: { context: .., dockerfile: services/report/Dockerfile }
+    env_file: [../.env, ../.env.secrets]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck: *actuator
+
   # 화면. frontend 레포를 이 레포 옆에 받아 둔다(폴더/backend · 폴더/frontend).
   web:
     build: ../../frontend/web
@@ -213,6 +221,7 @@ services:
       - ./certs/ca.crt:/certs/ca.crt:ro
     depends_on:
       gateway: { condition: service_healthy }
+      report: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
       elasticsearch: { condition: service_healthy }
       redis: { condition: service_healthy }

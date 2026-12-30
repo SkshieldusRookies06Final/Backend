@@ -17,11 +17,13 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class RoutingTest {
 
     static final StubServer auth = new StubServer("auth");
+    static final StubServer report = new StubServer("report");
     static final StubServer web = new StubServer("web");
 
     @DynamicPropertySource
     static void uris(DynamicPropertyRegistry registry) {
         registry.add("AUTH_URI", auth::uri);
+        registry.add("REPORT_URI", report::uri);
         registry.add("WEB_URI", web::uri);
     }
 
@@ -33,6 +35,7 @@ class RoutingTest {
     @BeforeEach
     void setUp() {
         auth.clear();
+        report.clear();
         web.clear();
         client = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     }
@@ -41,6 +44,14 @@ class RoutingTest {
     void routesAuthPathToAuthServiceWithoutApiPrefix() {
         client.post().uri("/api/auth/signup").exchange().expectBody(String.class).isEqualTo("auth");
         assertThat(auth.path).isEqualTo("/auth/signup");
+    }
+
+    @Test
+    void routesGroundTruthToReportServiceWithTokenSubject() {
+        client.post().uri("/api/ground-truth").header("Authorization", "Bearer " + Tokens.valid("analyst1"))
+                .header("X-User-Id", "victim").exchange().expectBody(String.class).isEqualTo("report");
+        assertThat(report.path).isEqualTo("/ground-truth");
+        assertThat(report.headers.get("X-User-Id")).containsExactly("analyst1");
     }
 
     @Test

@@ -22,6 +22,14 @@ spring:
               filters:
                 - StripPrefix=1     # /api/auth/signup -> /auth/signup
 
+            # 보고·검증 서비스 — 검증 데이터 적기(G14a-T-002)
+            - id: report
+              uri: ${REPORT_URI:http://report:8080}
+              predicates:
+                - Path=/api/ground-truth/**
+              filters:
+                - StripPrefix=1     # /api/ground-truth -> /ground-truth
+
             # /api가 아닌 요청은 화면으로 보낸다. 맡은 서비스가 없는 /api 경로는 화면으로 가지 않고 404다.
             - id: web
               uri: ${WEB_URI:http://web:80}
