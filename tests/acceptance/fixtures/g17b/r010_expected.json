@@ -1,0 +1,70 @@
+{
+  "description": "G17b-T-001 R-010 차단 IP 재접근 규칙 일치/미일치 기대 결과 표",
+  "rule_id": "R-010",
+  "expected_priority": "P2",
+  "expected_group_by": "src_ip",
+  "cases": [
+    {
+      "event_id": "g17b-r010-pos-01",
+      "category": "positive",
+      "expect_r010_alert": true,
+      "expected_src_ip": "198.51.100.42",
+      "note": "aws_waf deny + rule_labels에 soc:blocklist 단독 포함"
+    },
+    {
+      "event_id": "g17b-r010-pos-02",
+      "category": "positive",
+      "expect_r010_alert": true,
+      "expected_src_ip": "198.51.100.77",
+      "note": "aws_waf deny + AWS WAF 라벨과 soc:blocklist 함께 포함"
+    },
+    {
+      "event_id": "g17b-r010-neg-01",
+      "category": "negative",
+      "expect_r010_alert": false,
+      "note": "aws_waf deny이지만 rule_labels 빈 배열"
+    },
+    {
+      "event_id": "g17b-r010-neg-02",
+      "category": "negative",
+      "expect_r010_alert": false,
+      "note": "aws_waf deny이지만 AWS WAF 관리형 라벨만 있고 soc:blocklist 없음"
+    },
+    {
+      "event_id": "g17b-r010-neg-03",
+      "category": "negative",
+      "expect_r010_alert": false,
+      "note": "collect_blocklist_rule_prefix(soc-blocklist)는 차단 표시(soc:blocklist)가 아님"
+    },
+    {
+      "event_id": "g17b-r010-neg-04",
+      "category": "negative",
+      "expect_r010_alert": false,
+      "note": "aws_waf deny이지만 rule_labels 필드 누락 (on_missing=skip, DLQ 0건)"
+    },
+    {
+      "event_id": "g17b-r010-neg-05",
+      "category": "negative",
+      "expect_r010_alert": false,
+      "note": "aws_waf deny이지만 rule_labels=null (on_missing=skip, DLQ 0건)"
+    },
+    {
+      "event_id": "g17b-r010-neg-06",
+      "category": "negative",
+      "expect_r010_alert": false,
+      "note": "aws_waf allow + soc:blocklist (ADR-125: deny만 R-010 대상)"
+    },
+    {
+      "event_id": "g17b-r010-neg-07",
+      "category": "negative",
+      "expect_r010_alert": false,
+      "note": "cloudtrail 타 로그 소스는 조건 필드가 같아도 건너뜀"
+    },
+    {
+      "event_id": "g17b-r010-neg-08",
+      "category": "negative",
+      "expect_r010_alert": false,
+      "note": "web 타 로그 소스는 조건 필드가 같아도 건너뜀"
+    }
+  ]
+}
