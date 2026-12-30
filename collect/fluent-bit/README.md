@@ -9,6 +9,7 @@
 | `docker-compose.yml` | Fluent Bit 5.2.1 컨테이너 |
 | `install.sh` | 관제 대상 EC2에 설치하고 시작한다 |
 | `test_web_log.sh` | 인수조건 시험. 실제 Kafka(TLS) · Juice Shop을 띄운다 |
+| `test_offline.sh` | 설정이 명세대로인지, 설치 스크립트가 실패를 잡는지. Docker가 없어도 된다 |
 
 ## 설치
 수집 에이전트와 같은 주소와 인증서를 준다. 아침에는 G-10 복원이 끝난 뒤에 한다.
@@ -34,6 +35,7 @@ sudo docker stop zerolog-fluent-bit              # 저녁 백업 전에 멈춘�
 
 ## 시험
 ```bash
-bash collect/fluent-bit/test_web_log.sh    # nerdctl이면 RUNTIME=nerdctl
+bash collect/fluent-bit/test_offline.sh    # 고칠 때마다
+bash collect/fluent-bit/test_web_log.sh    # 올리기 전에. nerdctl이면 RUNTIME=nerdctl
 ```
 Elasticsearch에 식별자가 1건인지는 정규화(G24-T-002)가 들어온 뒤에 본다.
