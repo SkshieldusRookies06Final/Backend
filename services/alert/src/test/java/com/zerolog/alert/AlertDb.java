@@ -34,9 +34,13 @@ public final class AlertDb {
         }
     }
 
+    /** 규칙 한 건. 알림 서비스는 `id` · `name`만 읽는다. 나머지는 테이블의 필수 열을 채우는 값이다. */
     public void rule(String id, String name) throws SQLException {
         try (Connection c = admin();
-             PreparedStatement ps = c.prepareStatement("INSERT INTO detect.detect_rules (id, name) VALUES (?, ?)")) {
+             PreparedStatement ps = c.prepareStatement("""
+                     INSERT INTO detect.detect_rules (id, name, engine, source_types, condition, priority, group_by)
+                     VALUES (?, ?, 'simple', '{cloudtrail}', '{}', 'P1', 'src_ip')
+                     """)) {
             ps.setString(1, id);
             ps.setString(2, name);
             ps.executeUpdate();
