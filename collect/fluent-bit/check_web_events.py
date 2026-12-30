@@ -1,6 +1,6 @@
 """raw 토픽과 정규화 토픽을 대조한다. test_web_normalize.sh가 부른다.
 
-check_web_events.py <실행 이름> <raw> <정규화> <DLQ> <event-schema.json>
+check_web_events.py <실행 이름> <raw> <정규화> <DLQ> <event-schema.json> [Elasticsearch 검색 결과]
 """
 import hashlib
 import json
@@ -42,5 +42,14 @@ check("틀린 로그인은 failure이고 출발지가 있다", bool(login) and a
 check("다른 주소의 401은 failure가 아니다", bool(other) and all(e["action"] is None for e in other))
 check("시각은 읽은 시각이 아니라 로그 줄의 시각이다", bool(same) and {e["@timestamp"] for e in same} == {"2026-12-30T01:00:00Z"})
 check("DLQ로 간 것이 없다", not dlq, f"{len(dlq)}건")
+
+if len(paths) > 4:
+    docs = json.load(open(paths[4], encoding="utf-8"))["hits"]["hits"]
+    want = {expected(r) for r in raw if run + "down" in r["log"]}
+    sent = [r for r in raw if run + "down" in r["log"]]
+    check("브로커가 꺼진 사이의 줄이 raw 토픽에 1건 이상 있다", len(sent) >= 1 and len(want) == 1, f"{len(sent)}건")
+    check("그 줄의 식별자가 Elasticsearch에 1건 있다", [d["_id"] for d in docs if run + "down" in d["_source"]["raw"]] == list(want))
+    check("보낸 줄이 모두 Elasticsearch에 한 건씩 있다", sorted(d["_id"] for d in docs) == sorted({expected(r) for r in raw}),
+          f"토픽 {len(raw)}건 · 문서 {len(docs)}건")
 print("모두 통과" if not bad else "실패")
 sys.exit(bad)
