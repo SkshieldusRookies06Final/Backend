@@ -1,12 +1,17 @@
-# PR과 main · develop에 들어온 커밋에서 빌드 · 단위 시험 · 수정 범위를 본다.
-# 자동 배포는 여기 없다(G-11).
+# PR과 main · develop에 들어온 커밋에서 빌드 · 단위 시험 · 이미지 빌드 · 수정 범위를 본다. 비밀 값을 쓰지 않는다.
+# 이미지를 ECR에 올리는 것은 images.yml이다(G-11a).
 name: ci
 # develop · main으로 가는 PR과 develop · main에 들어온 커밋에서만 돈다. 스토리 브랜치에 push할 때는 돌지 않는다.
+# main에 들어온 커밋은 images.yml이 이 파일을 불러서 본다 — 검사가 실패하면 이미지를 올리지 않으려고.
 on:
   pull_request:
     branches: [main, develop]
   push:
-    branches: [main, develop]
+    branches: [develop]
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   services:
@@ -20,6 +25,9 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew check
+      - name: 건너뛴 시험 알리기
+        if: always()
+        run: python3 scripts/ci/skipped_tests.py 'services/*/build/test-results/test/*.xml'
 
   spark:
     name: Spark 작업(sbt)
@@ -35,12 +43,70 @@ jobs:
       - run: sbt test
         working-directory: spark
 
-  collect:
-    name: 수집(Python)
+  nifi:
+    # collect/nifi는 루트 Gradle에 들어 있지 않아 위의 ./gradlew check가 돌리지 않는다.
+    name: NiFi 흐름(Gradle)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew -p collect/nifi test
+
+  plan:
+    # 폴더 이름을 적어 두지 않고 찾는다. 새 수집 도구 · 새 서비스가 들어와도 이 파일을 고치지 않는다.
+    name: 볼 것 찾기
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.find.outputs.python }}
+      images: ${{ steps.find.outputs.images }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: find
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python=$(ls -d collect/*/pyproject.toml | xargs -n1 dirname | jq -Rnc '[inputs]')
+          # main은 images.yml이 만든다. 여기서 또 만들지 않는다
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_REF" = refs/heads/develop ]; then
+            images=$(bash scripts/ci/images.sh changed "$BASE")
+          else
+            images='[]'
+          fi
+          echo "python=$python" | tee -a "$GITHUB_OUTPUT"
+          echo "images=$images" | tee -a "$GITHUB_OUTPUT"
+
+  image:
+    # 만들어지는지만 본다. 올리지 않는다. PR에서는 develop과 합친 결과로 만든다.
+    name: 이미지 빌드
+    needs: plan
+    if: needs.plan.outputs.images != '[]'
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        dir: [collect/collector-agent, collect/replay]
+        name: ${{ fromJSON(needs.plan.outputs.images) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: bash scripts/ci/images.sh build "$NAME"
+        env:
+          NAME: ${{ matrix.name }}
+
+  collect:
+    name: 수집(Python)
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJSON(needs.plan.outputs.python) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -52,6 +118,31 @@ jobs:
           if ! ls tests/test_*.py >/dev/null 2>&1; then echo "시험 파일이 아직 없다"; exit 0; fi
           pip install -e . pytest
           pytest
+
+  no-server:
+    # 컴포즈 없이 도는 시험. 서버가 있어야 하는 인수 시험은 여기서 돌지 않는다(tests/README.md의 명령으로 돌린다).
+    name: 서버 없이 도는 시험
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 규칙 · GoTestWAF 인수 시험
+        working-directory: tests/acceptance
+        run: |
+          dirs=()
+          for d in detect gotestwaf; do
+            if [ -n "$(find "$d" -name 'test_*.py' 2>/dev/null)" ]; then dirs+=("$d"); fi
+          done
+          if [ ${#dirs[@]} -eq 0 ]; then echo "시험 파일이 아직 없다"; exit 0; fi
+          pip install -r requirements.txt
+          pytest "${dirs[@]}"
+      - name: 수집 설정 시험(test_offline.sh)
+        run: |
+          for t in collect/*/test_offline.sh; do
+            if [ -f "$t" ]; then echo "== $t"; bash "$t"; fi
+          done
 
   compose:
     name: 컴포즈 파일

@@ -1,0 +1,69 @@
+# main에 들어간 서비스의 이미지를 만들어 ECR에 올린다(G-11a · ADR-161). 클러스터 배포는 infra 저장소가 한다.
+#
+# - 검사(ci.yml)를 먼저 돌리고, 하나라도 실패하면 올리지 않는다.
+# - 운영하는 날 09:30~17:20에만 올린다(PRD C-8 · ADR-183). 그 밖에 합친 것은 다음 운영일 아침 예약 실행이 올린다.
+# - ECR에 없는 것만 올린다. 여러 번 돌아도 결과가 같다.
+# - 저장소 설정의 비밀 값 AWS_IMAGE_ROLE_ARN(역할의 주소다. 접속 키가 아니다)이 없으면 올리지 않고 경고를 남긴다.
+name: images
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '3 1 * * 1-5'   # 평일 10:03(한국 시간)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    # 예약 · 수동 실행은 기본 브랜치에서 돈다. main이 아니면 아무것도 하지 않는다
+    if: github.ref == 'refs/heads/main'
+    name: 검사
+    uses: ./.github/workflows/ci.yml
+
+  push:
+    name: ECR에 올리기
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write   # AWS 역할을 잠깐 빌릴 때만 쓴다(OIDC). 저장된 접속 키는 없다
+    env:
+      ROLE: ${{ secrets.AWS_IMAGE_ROLE_ARN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 이미지와 태그
+        id: gate
+        run: |
+          { echo '### 이미지 태그(infra의 images.env에 넣는 값)'; echo '```'; bash scripts/ci/images.sh env; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          go=no
+          if [ -z "$ROLE" ]; then
+            echo '::warning::AWS_IMAGE_ROLE_ARN이 없어 올리지 않았다'
+          elif [ "$(bash scripts/ci/images.sh hours)" != open ]; then
+            echo '::warning::AWS 운영 시간이 아니라 올리지 않았다. 다음 운영일 아침 예약 실행이 올린다'
+          else
+            go=yes
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@v6
+        if: steps.gate.outputs.go == 'yes'
+        with:
+          role-to-assume: ${{ secrets.AWS_IMAGE_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          mask-aws-account-id: true
+      - name: 없는 이미지만 올리기
+        if: steps.gate.outputs.go == 'yes'
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "::add-mask::$account"
+          export ECR="$account.dkr.ecr.ap-northeast-2.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR"
+          bash scripts/ci/images.sh push
