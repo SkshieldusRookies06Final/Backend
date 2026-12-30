@@ -19,6 +19,96 @@
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
+        "id" : "1f108068-462f-3b3f-82e2-9ee3dfb766d3",
+        "name" : "Normalize web",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "058715ea-e399-3806-b452-58668cf2724e",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "web log",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "logs.raw.juice에서 Fluent Bit이 보낸 Juice Shop 접속 로그를 읽는다.",
+        "groupId" : "flow-contents-group",
+        "id" : "71cdb4f1-1fe1-3f71-86f8-a9e831216fc0",
+        "name" : "ConsumeKafka juice",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 101
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "5ef304b5-604e-3d0c-8999-64c431685983",
+        "name" : "EvaluateJsonPath",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "9664e8be-87db-380b-b342-4b845f9588d6",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "web event",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "접속 로그 한 줄에서 event_id · 시각 · 출발지 · 로그인 결과를 만든다. Jolt를 거치지 않고 정규화 필드를 바로 쓴다.",
+        "groupId" : "flow-contents-group",
+        "id" : "1f108068-462f-3b3f-82e2-9ee3dfb766d3",
+        "name" : "Normalize web",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 102
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "8b57fd2f-a1a8-3e7b-bcc6-15cae67b4258",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "web failure",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "접속 로그 한 줄에서 event_id · 시각 · 출발지 · 로그인 결과를 만든다. Jolt를 거치지 않고 정규화 필드를 바로 쓴다.",
+        "groupId" : "flow-contents-group",
+        "id" : "1f108068-462f-3b3f-82e2-9ee3dfb766d3",
+        "name" : "Normalize web",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 103
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
         "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
         "name" : "Build DLQ message",
         "type" : "PROCESSOR"
@@ -594,6 +684,283 @@
       "backoffMechanism" : "PENALIZE_FLOWFILE",
       "bulletinLevel" : "WARN",
       "bundle" : {
+        "artifact" : "nifi-kafka-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "logs.raw.juice에서 Fluent Bit이 보낸 Juice Shop 접속 로그를 읽는다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "71cdb4f1-1fe1-3f71-86f8-a9e831216fc0",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "ConsumeKafka juice",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 40.0,
+        "y" : -328.0
+      },
+      "properties" : {
+        "Topics" : "logs.raw.juice",
+        "Commit Offsets" : "true",
+        "Key Format" : "byte-array",
+        "Key Attribute Encoding" : "utf-8",
+        "Topic Format" : "names",
+        "Header Format" : "string",
+        "Header Encoding" : "UTF-8",
+        "Max Uncommitted Time" : "100 millis",
+        "Schema Conflict Resolution" : "CREATE_NEW_FLOWFILE",
+        "Kafka Connection Service" : "ec290593-9826-30f9-b765-c231c282eb23",
+        "Separate By Key" : "false",
+        "Processing Strategy" : "FLOW_FILE",
+        "Group ID" : "nifi-normalize-web",
+        "auto.offset.reset" : "earliest",
+        "Output Strategy" : "USE_VALUE"
+      },
+      "propertyDescriptors" : {
+        "Topics" : {
+          "displayName" : "Topics",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Topics",
+          "sensitive" : false
+        },
+        "Commit Offsets" : {
+          "displayName" : "Commit Offsets",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Commit Offsets",
+          "sensitive" : false
+        },
+        "Header Name Pattern" : {
+          "displayName" : "Header Name Pattern",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Name Pattern",
+          "sensitive" : false
+        },
+        "Header Name Prefix" : {
+          "displayName" : "Header Name Prefix",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Name Prefix",
+          "sensitive" : false
+        },
+        "Key Format" : {
+          "displayName" : "Key Format",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Key Format",
+          "sensitive" : false
+        },
+        "Key Record Reader" : {
+          "displayName" : "Key Record Reader",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Key Record Reader",
+          "sensitive" : false
+        },
+        "Message Demarcator" : {
+          "displayName" : "Message Demarcator",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Message Demarcator",
+          "sensitive" : false
+        },
+        "Record Reader" : {
+          "displayName" : "Record Reader",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Reader",
+          "sensitive" : false
+        },
+        "Key Attribute Encoding" : {
+          "displayName" : "Key Attribute Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Key Attribute Encoding",
+          "sensitive" : false
+        },
+        "Max Uncommitted Size" : {
+          "displayName" : "Max Uncommitted Size",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max Uncommitted Size",
+          "sensitive" : false
+        },
+        "Topic Format" : {
+          "displayName" : "Topic Format",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Topic Format",
+          "sensitive" : false
+        },
+        "Header Format" : {
+          "displayName" : "Header Format",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Format",
+          "sensitive" : false
+        },
+        "Header Encoding" : {
+          "displayName" : "Header Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Encoding",
+          "sensitive" : false
+        },
+        "Max Uncommitted Time" : {
+          "displayName" : "Max Uncommitted Time",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Max Uncommitted Time",
+          "sensitive" : false
+        },
+        "Schema Conflict Resolution" : {
+          "displayName" : "Schema Conflict Resolution",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Schema Conflict Resolution",
+          "sensitive" : false
+        },
+        "Kafka Connection Service" : {
+          "displayName" : "Kafka Connection Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Kafka Connection Service",
+          "sensitive" : false
+        },
+        "Separate By Key" : {
+          "displayName" : "Separate By Key",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Separate By Key",
+          "sensitive" : false
+        },
+        "Processing Strategy" : {
+          "displayName" : "Processing Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Processing Strategy",
+          "sensitive" : false
+        },
+        "Record Writer" : {
+          "displayName" : "Record Writer",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Writer",
+          "sensitive" : false
+        },
+        "Group ID" : {
+          "displayName" : "Group ID",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Group ID",
+          "sensitive" : false
+        },
+        "auto.offset.reset" : {
+          "displayName" : "Auto Offset Reset",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "auto.offset.reset",
+          "sensitive" : false
+        },
+        "Output Strategy" : {
+          "displayName" : "Output Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Output Strategy",
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.kafka.processors.ConsumeKafka",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-scripting-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "접속 로그 한 줄에서 event_id · 시각 · 출발지 · 로그인 결과를 만든다. Jolt를 거치지 않고 정규화 필드를 바로 쓴다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "1f108068-462f-3b3f-82e2-9ee3dfb766d3",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "Normalize web",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 40.0,
+        "y" : -128.0
+      },
+      "properties" : {
+        "Script Engine" : "Groovy",
+        "Script Body" : "import groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport java.nio.ByteBuffer\nimport java.nio.charset.CharacterCodingException\nimport java.nio.charset.StandardCharsets\nimport java.security.MessageDigest\nimport java.time.Instant\nimport java.time.OffsetDateTime\nimport java.time.format.DateTimeFormatter\nimport java.time.format.DateTimeParseException\nimport java.util.Locale\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\n// G24-T-002: Fluent Bit이 보낸 Juice Shop 접속 로그 한 줄을 정규화함\ndef flowFile = session.get()\nif (flowFile == null) return\n\ndef fail = { reason ->\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', reason)\n    session.transfer(flowFile, REL_FAILURE)\n}\n\nbyte[] body = session.read(flowFile).withCloseable { input -> input.bytes }\ndef record = null\ntry {\n    record = new JsonSlurper().parseText(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString())\n} catch (CharacterCodingException | groovy.json.JsonException | IllegalArgumentException ignored) {\n    record = null\n}\nif (!(record instanceof Map)) {\n    fail('PARSE_ERROR')\n    return\n}\n\ndef path = record['path']\ndef offset = record['offset']\ndef line = record['log']\nif (path == null || path == '' || offset == null || line == null || line == '') {\n    fail('MISSING_REQUIRED')\n    return\n}\nif (!(path instanceof String) || !(line instanceof String) ||\n        !(offset instanceof Integer || offset instanceof Long) || offset < 0) {\n    fail('INVALID_VALUE')\n    return\n}\n\n// 읽은 시각은 다시 읽으면 달라지므로 식별자에 넣지 않음\ndef eventId = MessageDigest.getInstance('SHA-256')\n    .digest(['web', path, offset.toString(), line].join('\\n').getBytes(StandardCharsets.UTF_8))\n    .encodeHex().toString()\n\n// morgan combined 형식: 주소 - 사용자 [시각] \"메서드 주소 HTTP/판\" 상태 크기 \"참조\" \"브라우저\"\ndef matcher = line =~ /^(\\S+) - .*? \\[(\\d{2}\\/[A-Za-z]{3}\\/\\d{4}:\\d{2}:\\d{2}:\\d{2} [+-]\\d{4})\\] \"([A-Z]+) (\\S+) HTTP\\/[\\d.]+\" (\\d{3}|-) /\ndef parsed = matcher.find()\ndef remote = parsed ? matcher.group(1) : null\ndef timeText = parsed ? matcher.group(2) : null\ndef method = parsed ? matcher.group(3) : null\ndef urlPath = parsed ? matcher.group(4).split(/\\?/, 2)[0] : null\ndef status = parsed ? matcher.group(5) : null\n\n// 일어난 시각은 로그 줄에서 꺼냄. 줄을 읽지 못하면 Fluent Bit이 읽은 시각을 씀\ndef eventTime = null\nif (timeText != null) {\n    try {\n        eventTime = OffsetDateTime.parse(timeText, DateTimeFormatter.ofPattern('dd/MMM/yyyy:HH:mm:ss Z', Locale.ENGLISH)).toInstant()\n    } catch (DateTimeParseException ignored) {\n        eventTime = null\n    }\n}\nif (eventTime == null && record['@timestamp'] instanceof Number) {\n    eventTime = Instant.ofEpochMilli((record['@timestamp'].toBigDecimal() * 1000).longValue())\n}\nif (eventTime == null) {\n    fail('MISSING_REQUIRED')\n    return\n}\n\n// 주소는 요청 헤더(X-Forwarded-For)에서 온 값이라 IP가 아닐 수 있음. IP가 아니면 넣지 않음\ndef ipv4 = /(25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}/\ndef ipv6 = /[0-9a-fA-F:]+:[0-9a-fA-F:.]*/\ndef srcIp = remote?.replaceFirst(/(?i)^::ffff:(?=\\d+\\.)/, '')\nif (!(srcIp ==~ ipv4 || srcIp ==~ ipv6)) srcIp = null\n\n// Juice Shop은 대소문자와 끝의 /를 가리지 않고 같은 로그인으로 받음\ndef action = null\nif (method == 'POST' && urlPath.toLowerCase(Locale.ROOT) in ['/rest/user/login', '/rest/user/login/']) {\n    action = [200: 'success', 401: 'failure'][status.isInteger() ? status.toInteger() : null]\n}\n\ndef host = 'juice-shop'\ndef event = [\n    event_id    : eventId,\n    '@timestamp': eventTime.toString(),\n    event_count : 1,\n    source_type : 'web',\n    host        : host,\n    message     : (method ?: '-') + ' ' + (urlPath ?: '-') + ' · ' + (srcIp ?: '-') + ' · ' + host + ' · ' + (action ?: '-'),\n    raw         : line\n]\nif (action != null) event['action'] = action\nif (srcIp != null) event['src_ip'] = srcIp\n\nbyte[] content = JsonOutput.toJson(event).getBytes(StandardCharsets.UTF_8)\nflowFile = session.write(flowFile, { output -> output.write(content) } as OutputStreamCallback)\nflowFile = session.putAttribute(flowFile, 'source_type', 'web')\nflowFile = session.putAttribute(flowFile, 'event_id', eventId)\nsession.transfer(flowFile, REL_SUCCESS)\n"
+      },
+      "propertyDescriptors" : {
+        "Script File" : {
+          "displayName" : "Script File",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script File",
+          "resourceDefinition" : {
+            "cardinality" : "SINGLE",
+            "resourceTypes" : [ "FILE" ]
+          },
+          "sensitive" : false
+        },
+        "Script Engine" : {
+          "displayName" : "Script Engine",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Engine",
+          "sensitive" : false
+        },
+        "Script Body" : {
+          "displayName" : "Script Body",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Body",
+          "sensitive" : false
+        },
+        "Module Directory" : {
+          "displayName" : "Module Directory",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Module Directory",
+          "resourceDefinition" : {
+            "cardinality" : "MULTIPLE",
+            "resourceTypes" : [ "DIRECTORY", "FILE" ]
+          },
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.script.ExecuteScript",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
         "artifact" : "nifi-scripting-nar",
         "group" : "org.apache.nifi",
         "version" : "2.13.0"
@@ -905,7 +1272,7 @@
       },
       "properties" : {
         "Script Engine" : "Groovy",
-        "Script Body" : "import groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport java.nio.charset.StandardCharsets\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\n// 정규화에 실패한 로그만 들어옴\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// 본문을 글자로 읽음. UTF-8이 아닌 바이트는 대체 문자로 바뀜\nString body = session.read(flowFile).withCloseable { input ->\n    new String(input.bytes, StandardCharsets.UTF_8)\n}\n\n// event_id는 첫 ExecuteScript가 성공할 때 붙음\n// true: 그 뒤 단계에서 실패, false: 첫 ExecuteScript에서 실패\ndef passedFirstStep = flowFile.getAttribute('event_id') != null\n\n// 원본 꺼내기\ndef original\nif (passedFirstStep) {\n    // 본문이 정규화 필드로 바뀌었으므로 raw에서 꺼냄\n    original = new JsonSlurper().parseText(body)['raw']\n} else {\n    // 본문이 받은 원본 그대로임\n    original = body\n}\n\n// 사유 정하기. 앞 단계가 적어 둔 사유가 있으면 그대로 씀\ndef reason = flowFile.getAttribute('normalize.failure.reason')\nif (reason == null) {\n    // 첫 단계를 통과했으면 값이 잘못된 것, 아니면 원본을 읽지 못한 것\n    reason = passedFirstStep ? 'INVALID_VALUE' : 'PARSE_ERROR'\n}\n\n// 메시지 키로 쓸 로그 소스는 읽은 토픽으로 정함\ndef sourceTypes = [\n    'logs.raw.trail': 'cloudtrail',\n    'logs.raw.waf': 'aws_waf'\n]\ndef sourceType = sourceTypes[flowFile.getAttribute('kafka.topic')]\n\n// DLQ 메시지에는 세 가지 필드가 존재\ndef message = JsonOutput.toJson(\n    [stage: 'normalize', reason: reason, original: original]\n)\nflowFile = session.write(flowFile, { output ->\n    output.write(message.getBytes(StandardCharsets.UTF_8))\n} as OutputStreamCallback)\nflowFile = session.putAttribute(flowFile, 'source_type', sourceType)\n\n// 원본 내용은 로그에 남기지 않고 사유와 위치만 남김\nlog.error('정규화 실패 -> DLQ: reason={}, topic={}, offset={}', [\n    reason,\n    flowFile.getAttribute('kafka.topic'),\n    flowFile.getAttribute('kafka.offset')\n] as Object[])\n\nsession.transfer(flowFile, REL_SUCCESS)"
+        "Script Body" : "import groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport java.nio.charset.StandardCharsets\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\n// 정규화에 실패한 로그만 들어옴\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// 본문을 글자로 읽음. UTF-8이 아닌 바이트는 대체 문자로 바뀜\nString body = session.read(flowFile).withCloseable { input ->\n    new String(input.bytes, StandardCharsets.UTF_8)\n}\n\n// event_id는 첫 ExecuteScript가 성공할 때 붙음\n// true: 그 뒤 단계에서 실패, false: 첫 ExecuteScript에서 실패\ndef passedFirstStep = flowFile.getAttribute('event_id') != null\n\n// 원본 꺼내기\ndef original\nif (passedFirstStep) {\n    // 본문이 정규화 필드로 바뀌었으므로 raw에서 꺼냄\n    original = new JsonSlurper().parseText(body)['raw']\n} else {\n    // 본문이 받은 원본 그대로임\n    original = body\n}\n\n// 사유 정하기. 앞 단계가 적어 둔 사유가 있으면 그대로 씀\ndef reason = flowFile.getAttribute('normalize.failure.reason')\nif (reason == null) {\n    // 첫 단계를 통과했으면 값이 잘못된 것, 아니면 원본을 읽지 못한 것\n    reason = passedFirstStep ? 'INVALID_VALUE' : 'PARSE_ERROR'\n}\n\n// 메시지 키로 쓸 로그 소스는 읽은 토픽으로 정함\ndef sourceTypes = [\n    'logs.raw.trail': 'cloudtrail',\n    'logs.raw.waf': 'aws_waf',\n    'logs.raw.juice': 'web'\n]\ndef sourceType = sourceTypes[flowFile.getAttribute('kafka.topic')]\n\n// DLQ 메시지에는 세 가지 필드가 존재\ndef message = JsonOutput.toJson(\n    [stage: 'normalize', reason: reason, original: original]\n)\nflowFile = session.write(flowFile, { output ->\n    output.write(message.getBytes(StandardCharsets.UTF_8))\n} as OutputStreamCallback)\nflowFile = session.putAttribute(flowFile, 'source_type', sourceType)\n\n// 원본 내용은 로그에 남기지 않고 사유와 위치만 남김\nlog.error('정규화 실패 -> DLQ: reason={}, topic={}, offset={}', [\n    reason,\n    flowFile.getAttribute('kafka.topic'),\n    flowFile.getAttribute('kafka.offset')\n] as Object[])\n\nsession.transfer(flowFile, REL_SUCCESS)"
       },
       "propertyDescriptors" : {
         "Script File" : {
