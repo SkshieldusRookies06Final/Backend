@@ -1,0 +1,20 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: report
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  datasource:
+    url: ${REPORT_DB_URL:jdbc:postgresql://postgres:5432/zerolog}
+    username: report_service
+    password: ${REPORT_DB_PASSWORD}
+    hikari:
+      connection-timeout: 3000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
