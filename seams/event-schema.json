@@ -10,6 +10,8 @@
     "http_method":   {"type": "string"},
     "url_path":      {"type": "string"},
     "url_query":     {"type": "string"},
+    "user_agent":    {"type": "string"},
+    "http_headers":  {"type": "string"},
     "rule_labels":   {"type": "array"},
     "src_ip":        {"type": "string"},
     "dst_ip":        {"type": "string", "format": "ip"},
