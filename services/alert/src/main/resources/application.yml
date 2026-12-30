@@ -23,6 +23,8 @@ alert:
   list-limit: 100
   # 요약의 "최근" 시간 창(alert_summary_window_minutes)
   summary-window-minutes: 60
+  # 상세의 근거를 여는 구간 — 발생 시각 앞뒤로 각각(alert_evidence_window_minutes)
+  evidence-window-minutes: 30
 
 management:
   endpoints:

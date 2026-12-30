@@ -71,6 +71,12 @@ class Alerts:
     def closed(self, priority, occurred_at, agent, verdict="TRUE_POSITIVE"):
         return self.add(priority, occurred_at, status="CLOSED", assignee=agent, verdict=verdict)
 
+    def history(self, alert_id, from_status, to_status, changed_by, changed_at, memo=None):
+        """상태 변경 이력 한 줄을 직접 넣는다(G-19a)."""
+        self.query("INSERT INTO alert.alert_history (alert_id, from_status, to_status, memo, changed_by, changed_at) "
+                   "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                   alert_id, from_status, to_status, memo, changed_by, changed_at)
+
 
 @pytest.fixture
 def alerts(query):
