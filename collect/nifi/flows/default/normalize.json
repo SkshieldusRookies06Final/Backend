@@ -19,9 +19,9 @@
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
-        "id" : "b4abf90d-3946-3949-b863-00a7105047a6",
-        "name" : "Funnel",
-        "type" : "FUNNEL"
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
       "groupIdentifier" : "flow-contents-group",
@@ -79,9 +79,9 @@
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
-        "id" : "e98ffe44-3453-30c5-990e-3993f9ba09e9",
-        "name" : "Funnel",
-        "type" : "FUNNEL"
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
       "groupIdentifier" : "flow-contents-group",
@@ -109,9 +109,9 @@
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
-        "id" : "7de3ba71-b2f5-4d25-a17c-67f8066b9aec",
-        "name" : "Funnel",
-        "type" : "FUNNEL"
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
       "groupIdentifier" : "flow-contents-group",
@@ -200,6 +200,42 @@
     }, {
       "backPressureDataSizeThreshold" : "1 GB",
       "backPressureObjectThreshold" : 10000,
+      "bends" : [ {
+        "x" : 1694.655517578125,
+        "y" : 703.0147552490234
+      }, {
+        "x" : 1694.655517578125,
+        "y" : 753.0147552490234
+      } ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+        "name" : "Publish DLQ",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "4881fc4c-765f-3f40-a8e0-98499f7539f7",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "retry to publish DLQ",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+        "name" : "Publish DLQ",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 16
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
       "bends" : [ ],
       "componentType" : "CONNECTION",
       "destination" : {
@@ -230,14 +266,50 @@
     }, {
       "backPressureDataSizeThreshold" : "1 GB",
       "backPressureObjectThreshold" : 10000,
+      "bends" : [ {
+        "x" : 1693.0,
+        "y" : 207.0
+      }, {
+        "x" : 1693.0,
+        "y" : 257.0
+      } ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "6311e069-1dbf-34c3-9d70-2182b087c952",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "retry to build DLQ message",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "failure" ],
+      "source" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 15
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
       "bends" : [ ],
       "componentType" : "CONNECTION",
       "destination" : {
         "comments" : "",
         "groupId" : "flow-contents-group",
-        "id" : "9f80def1-3081-385a-8b50-07844162595b",
-        "name" : "Funnel",
-        "type" : "FUNNEL"
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
       },
       "flowFileExpiration" : "0 sec",
       "groupIdentifier" : "flow-contents-group",
@@ -257,6 +329,36 @@
         "type" : "PROCESSOR"
       },
       "zIndex" : 8
+    }, {
+      "backPressureDataSizeThreshold" : "1 GB",
+      "backPressureObjectThreshold" : 10000,
+      "bends" : [ ],
+      "componentType" : "CONNECTION",
+      "destination" : {
+        "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+        "groupId" : "flow-contents-group",
+        "id" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+        "name" : "Publish DLQ",
+        "type" : "PROCESSOR"
+      },
+      "flowFileExpiration" : "0 sec",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "da862249-8517-33f3-9ef2-5cf4ab8871a5",
+      "labelIndex" : 0,
+      "loadBalanceCompression" : "DO_NOT_COMPRESS",
+      "loadBalanceStrategy" : "DO_NOT_LOAD_BALANCE",
+      "name" : "DLQ message",
+      "partitioningAttribute" : "",
+      "prioritizers" : [ ],
+      "selectedRelationships" : [ "success" ],
+      "source" : {
+        "comments" : "",
+        "groupId" : "flow-contents-group",
+        "id" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+        "name" : "Build DLQ message",
+        "type" : "PROCESSOR"
+      },
+      "zIndex" : 14
     }, {
       "backPressureDataSizeThreshold" : "1 GB",
       "backPressureObjectThreshold" : 10000,
@@ -474,39 +576,7 @@
     "externalControllerServiceReferences" : { },
     "flowFileConcurrency" : "UNBOUNDED",
     "flowFileOutboundPolicy" : "STREAM_WHEN_AVAILABLE",
-    "funnels" : [ {
-      "componentType" : "FUNNEL",
-      "groupIdentifier" : "flow-contents-group",
-      "identifier" : "7de3ba71-b2f5-4d25-a17c-67f8066b9aec",
-      "position" : {
-        "x" : 1152.0,
-        "y" : 512.0
-      }
-    }, {
-      "componentType" : "FUNNEL",
-      "groupIdentifier" : "flow-contents-group",
-      "identifier" : "9f80def1-3081-385a-8b50-07844162595b",
-      "position" : {
-        "x" : 1152.0,
-        "y" : 112.0
-      }
-    }, {
-      "componentType" : "FUNNEL",
-      "groupIdentifier" : "flow-contents-group",
-      "identifier" : "b4abf90d-3946-3949-b863-00a7105047a6",
-      "position" : {
-        "x" : 1152.0,
-        "y" : 312.0
-      }
-    }, {
-      "componentType" : "FUNNEL",
-      "groupIdentifier" : "flow-contents-group",
-      "identifier" : "e98ffe44-3453-30c5-990e-3993f9ba09e9",
-      "position" : {
-        "x" : 1152.0,
-        "y" : -88.0
-      }
-    } ],
+    "funnels" : [ ],
     "identifier" : "flow-contents-group",
     "inputPorts" : [ ],
     "labels" : [ ],
@@ -810,6 +880,79 @@
       "schedulingStrategy" : "TIMER_DRIVEN",
       "style" : { },
       "type" : "org.apache.nifi.processors.standard.EvaluateJsonPath",
+      "yieldDuration" : "1 sec"
+    }, {
+      "autoTerminatedRelationships" : [ ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-scripting-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "6347825a-fdf6-3ab4-8a0e-ac3a76572adb",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "Build DLQ message",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 1216.0,
+        "y" : 168.0
+      },
+      "properties" : {
+        "Script Engine" : "Groovy",
+        "Script Body" : "import groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport java.nio.charset.StandardCharsets\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\n// 정규화에 실패한 로그만 들어옴\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// 본문을 글자로 읽음. UTF-8이 아닌 바이트는 대체 문자로 바뀜\nString body = session.read(flowFile).withCloseable { input ->\n    new String(input.bytes, StandardCharsets.UTF_8)\n}\n\n// event_id는 첫 ExecuteScript가 성공할 때 붙음\n// true: 그 뒤 단계에서 실패, false: 첫 ExecuteScript에서 실패\ndef passedFirstStep = flowFile.getAttribute('event_id') != null\n\n// 원본 꺼내기\ndef original\nif (passedFirstStep) {\n    // 본문이 정규화 필드로 바뀌었으므로 raw에서 꺼냄\n    original = new JsonSlurper().parseText(body)['raw']\n} else {\n    // 본문이 받은 원본 그대로임\n    original = body\n}\n\n// 사유 정하기. 앞 단계가 적어 둔 사유가 있으면 그대로 씀\ndef reason = flowFile.getAttribute('normalize.failure.reason')\nif (reason == null) {\n    // 첫 단계를 통과했으면 값이 잘못된 것, 아니면 원본을 읽지 못한 것\n    reason = passedFirstStep ? 'INVALID_VALUE' : 'PARSE_ERROR'\n}\n\n// 메시지 키로 쓸 로그 소스는 읽은 토픽으로 정함\ndef sourceTypes = [\n    'logs.raw.trail': 'cloudtrail',\n    'logs.raw.waf': 'aws_waf'\n]\ndef sourceType = sourceTypes[flowFile.getAttribute('kafka.topic')]\n\n// DLQ 메시지에는 세 가지 필드가 존재\ndef message = JsonOutput.toJson(\n    [stage: 'normalize', reason: reason, original: original]\n)\nflowFile = session.write(flowFile, { output ->\n    output.write(message.getBytes(StandardCharsets.UTF_8))\n} as OutputStreamCallback)\nflowFile = session.putAttribute(flowFile, 'source_type', sourceType)\n\n// 원본 내용은 로그에 남기지 않고 사유와 위치만 남김\nlog.error('정규화 실패 -> DLQ: reason={}, topic={}, offset={}', [\n    reason,\n    flowFile.getAttribute('kafka.topic'),\n    flowFile.getAttribute('kafka.offset')\n] as Object[])\n\nsession.transfer(flowFile, REL_SUCCESS)"
+      },
+      "propertyDescriptors" : {
+        "Script File" : {
+          "displayName" : "Script File",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script File",
+          "resourceDefinition" : {
+            "cardinality" : "SINGLE",
+            "resourceTypes" : [ "FILE" ]
+          },
+          "sensitive" : false
+        },
+        "Script Engine" : {
+          "displayName" : "Script Engine",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Engine",
+          "sensitive" : false
+        },
+        "Script Body" : {
+          "displayName" : "Script Body",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Script Body",
+          "sensitive" : false
+        },
+        "Module Directory" : {
+          "displayName" : "Module Directory",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Module Directory",
+          "resourceDefinition" : {
+            "cardinality" : "MULTIPLE",
+            "resourceTypes" : [ "DIRECTORY", "FILE" ]
+          },
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.processors.script.ExecuteScript",
       "yieldDuration" : "1 sec"
     }, {
       "autoTerminatedRelationships" : [ "success" ],
@@ -1211,6 +1354,201 @@
       "type" : "org.apache.nifi.kafka.processors.ConsumeKafka",
       "yieldDuration" : "1 sec"
     }, {
+      "autoTerminatedRelationships" : [ "success" ],
+      "backoffMechanism" : "PENALIZE_FLOWFILE",
+      "bulletinLevel" : "WARN",
+      "bundle" : {
+        "artifact" : "nifi-kafka-nar",
+        "group" : "org.apache.nifi",
+        "version" : "2.13.0"
+      },
+      "comments" : "정규화 이벤트를 logs.normalized에 발행한다. \n키는 src_ip를 우선하고 비어 있으면 host를 쓴다. 발행에 실패하면 다시 시도한다.",
+      "componentType" : "PROCESSOR",
+      "concurrentlySchedulableTaskCount" : 1,
+      "executionNode" : "ALL",
+      "groupIdentifier" : "flow-contents-group",
+      "identifier" : "abd8643a-01a2-1000-38de-3604e337d1a3",
+      "maxBackoffPeriod" : "10 mins",
+      "name" : "Publish DLQ",
+      "penaltyDuration" : "30 sec",
+      "position" : {
+        "x" : 1216.0,
+        "y" : 664.0
+      },
+      "properties" : {
+        "compression.type" : "none",
+        "acks" : "all",
+        "Kafka Key Attribute Encoding" : "utf-8",
+        "Record Metadata Strategy" : "FROM_PROPERTIES",
+        "Header Encoding" : "UTF-8",
+        "max.request.size" : "1 MB",
+        "Topic Name" : "logs.dlq.pre-normalize",
+        "Kafka Key" : "${source_type}",
+        "Kafka Connection Service" : "ec290593-9826-30f9-b765-c231c282eb23",
+        "Publish Strategy" : "USE_VALUE",
+        "Failure Strategy" : "Route to Failure",
+        "partitioner.class" : "org.apache.kafka.clients.producer.internals.DefaultPartitioner",
+        "Transactions Enabled" : "false"
+      },
+      "propertyDescriptors" : {
+        "compression.type" : {
+          "displayName" : "Compression Type",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "compression.type",
+          "sensitive" : false
+        },
+        "acks" : {
+          "displayName" : "Delivery Guarantee",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "acks",
+          "sensitive" : false
+        },
+        "Message Demarcator" : {
+          "displayName" : "Message Demarcator",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Message Demarcator",
+          "sensitive" : false
+        },
+        "Kafka Key Attribute Encoding" : {
+          "displayName" : "Kafka Key Attribute Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Kafka Key Attribute Encoding",
+          "sensitive" : false
+        },
+        "Record Reader" : {
+          "displayName" : "Record Reader",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Reader",
+          "sensitive" : false
+        },
+        "Record Metadata Strategy" : {
+          "displayName" : "Record Metadata Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Record Metadata Strategy",
+          "sensitive" : false
+        },
+        "Transactional ID Prefix" : {
+          "displayName" : "Transactional ID Prefix",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Transactional ID Prefix",
+          "sensitive" : false
+        },
+        "Header Encoding" : {
+          "displayName" : "Header Encoding",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Header Encoding",
+          "sensitive" : false
+        },
+        "max.request.size" : {
+          "displayName" : "Max Request Size",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "max.request.size",
+          "sensitive" : false
+        },
+        "Topic Name" : {
+          "displayName" : "Topic Name",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Topic Name",
+          "sensitive" : false
+        },
+        "Kafka Key" : {
+          "displayName" : "Kafka Key",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Kafka Key",
+          "sensitive" : false
+        },
+        "partition" : {
+          "displayName" : "Partition",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "partition",
+          "sensitive" : false
+        },
+        "Kafka Connection Service" : {
+          "displayName" : "Kafka Connection Service",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Kafka Connection Service",
+          "sensitive" : false
+        },
+        "Publish Strategy" : {
+          "displayName" : "Publish Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Publish Strategy",
+          "sensitive" : false
+        },
+        "Record Key Writer" : {
+          "displayName" : "Record Key Writer",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Key Writer",
+          "sensitive" : false
+        },
+        "Failure Strategy" : {
+          "displayName" : "Failure Strategy",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Failure Strategy",
+          "sensitive" : false
+        },
+        "partitioner.class" : {
+          "displayName" : "Partitioner Class",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "partitioner.class",
+          "sensitive" : false
+        },
+        "Record Writer" : {
+          "displayName" : "Record Writer",
+          "dynamic" : false,
+          "identifiesControllerService" : true,
+          "name" : "Record Writer",
+          "sensitive" : false
+        },
+        "Transactions Enabled" : {
+          "displayName" : "Transactions Enabled",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Transactions Enabled",
+          "sensitive" : false
+        },
+        "Message Key Field" : {
+          "displayName" : "Message Key Field",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "Message Key Field",
+          "sensitive" : false
+        },
+        "FlowFile Attribute Header Pattern" : {
+          "displayName" : "FlowFile Attribute Header Pattern",
+          "dynamic" : false,
+          "identifiesControllerService" : false,
+          "name" : "FlowFile Attribute Header Pattern",
+          "sensitive" : false
+        }
+      },
+      "retriedRelationships" : [ ],
+      "retryCount" : 10,
+      "runDurationMillis" : 0,
+      "scheduledState" : "ENABLED",
+      "schedulingPeriod" : "0 sec",
+      "schedulingStrategy" : "TIMER_DRIVEN",
+      "style" : { },
+      "type" : "org.apache.nifi.kafka.processors.PublishKafka",
+      "yieldDuration" : "1 sec"
+    }, {
       "autoTerminatedRelationships" : [ ],
       "backoffMechanism" : "PENALIZE_FLOWFILE",
       "bulletinLevel" : "WARN",
@@ -1234,7 +1572,7 @@
       },
       "properties" : {
         "Script Engine" : "Groovy",
-        "Script Body" : "// G13a-T-002: NiFi ExecuteScript (Groovy)\n// 기준:\n//   - backend feature/G-04a-collect-cloudtrail (2c3cdd4) ExecuteScript 유지 + aws_waf 분기 추가\n//   - Document main 4f3a026 (G-13_CollectWaf.md 26필드 + 확정 헤더 규칙)\n\nimport java.nio.ByteBuffer\nimport java.nio.charset.CharacterCodingException\nimport java.nio.charset.StandardCharsets\nimport java.security.MessageDigest\nimport java.time.Instant\nimport java.time.format.DateTimeParseException\nimport java.util.Locale\nimport groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// 토픽 이름으로 로그 소스 결정 (헤더·메시지 키는 보지 않음)\ndef sourceTypes = ['logs.raw.trail': 'cloudtrail', 'logs.raw.waf': 'aws_waf']\ndef sourceType = sourceTypes[flowFile.getAttribute('kafka.topic')]\nif (sourceType == null) {\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\nbyte[] raw = session.read(flowFile).withCloseable { input -> input.bytes }\n\nString rawText\ntry {\n    rawText = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(raw)).toString()\n} catch (CharacterCodingException e) {\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'PARSE_ERROR')\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\ndef record\ntry {\n    record = new JsonSlurper().parseText(rawText)\n} catch (Exception e) {\n    record = null\n}\nif (!(record instanceof Map)) {\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'PARSE_ERROR')\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\ndef digest = MessageDigest.getInstance('SHA-256')\ndigest.update((sourceType + '\\n').getBytes(StandardCharsets.UTF_8))\ndigest.update(raw)\ndef eventId = digest.digest().encodeHex().toString()\n\ndef nonEmpty = { value ->\n    value instanceof String && !value.isEmpty() ? value : null\n}\ndef messageValue = { value ->\n    value instanceof String && !value.isBlank() ? value : '-'\n}\n\ndef wrappedMap = null\n\nif (sourceType == 'cloudtrail') {\n    // --- 기존 G-04a CloudTrail 처리 그대로 유지 ---\n    def eventTime = record['eventTime']\n    def timeFailure = null\n\n    if (eventTime == null || (eventTime instanceof String && eventTime.isBlank())) {\n        timeFailure = 'MISSING_REQUIRED'\n    } else if (!(eventTime instanceof String)) {\n        timeFailure = 'INVALID_VALUE'\n    } else {\n        try {\n            record['eventTime'] = Instant.parse(eventTime).toString()\n        } catch (DateTimeParseException ignored) {\n            timeFailure = 'INVALID_VALUE'\n        }\n    }\n\n    if (timeFailure != null) {\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', timeFailure)\n        session.transfer(flowFile, REL_FAILURE)\n        return\n    }\n\n    def identity = record['userIdentity']\n    def accountId = identity instanceof Map ? identity['accountId'] : null\n    def validAccountId = accountId instanceof String && (accountId ==~ /[0-9]{12}/)\n    def cloudAccount = validAccountId ? accountId : null\n\n    def eventUser = null\n    if (identity instanceof Map) {\n        for (String field : ['arn', 'invokedBy', 'userName', 'principalId', 'accountId']) {\n            def value = identity[field]\n            if (value instanceof String && !value.isBlank()) {\n                eventUser = value\n                break\n            }\n        }\n    }\n\n    def response = record['responseElements']\n    def consoleLoginFailed = response instanceof Map && response['ConsoleLogin'] == 'Failure'\n    def eventAction = (record.containsKey('errorCode') || consoleLoginFailed) ? 'failure' : 'success'\n\n    def errorCode = record['errorCode']\n    def messageAction = eventAction\n    if (eventAction == 'failure' && errorCode instanceof String && !errorCode.isBlank()) {\n        messageAction = eventAction + '(' + errorCode + ')'\n    }\n\n    def eventMessage = [\n        messageValue(record['eventName']),\n        messageValue(eventUser),\n        messageValue(record['sourceIPAddress']),\n        messageAction\n    ].join(' · ')\n\n    // 보안 그룹에 인바운드를 더한 기록에서 연 포트를 꺼냄 (G04a-T-005)\n    def openPorts = null\n    if (record['eventName'] == 'AuthorizeSecurityGroupIngress') {\n        def params = record['requestParameters']\n        def permissions = params instanceof Map ? params['ipPermissions'] : null\n        def items = permissions instanceof Map ? permissions['items'] : null\n\n        // items가 비어 있으면 옛 호출 방식 -> requestParameters 바로 아래의 포트를 봄\n        def rules = items instanceof List && !items.isEmpty() ? items : [params]\n\n        // ICMP의 fromPort는 포트가 아니라 ICMP 유형 번호라서 건너뜀\n        def noPortProtocols = ['-1', 'icmp', 'icmpv6', '1', '58']\n        def ports = rules.findAll { rule ->\n            rule instanceof Map &&\n                    !noPortProtocols.contains(rule['ipProtocol']?.toString()?.toLowerCase()) &&\n                    rule['fromPort'] instanceof Integer\n        }.collect { rule -> rule['fromPort'] }.unique()    // 원본 순서를 지키고 같은 값은 한 번만\n\n        openPorts = ports.isEmpty() ? null : ports\n    }\n\n    wrappedMap = [\n        event_id     : eventId,\n        source_type  : sourceType,\n        raw          : rawText,\n        cloud_account: cloudAccount,\n        user         : eventUser,\n        action       : eventAction,\n        message      : eventMessage,\n        dst_port     : openPorts,\n        record       : record\n    ]\n} else if (sourceType == 'aws_waf') {\n    // --- G-13a AWS WAFv2 처리 (26필드 + 확정 헤더 규칙) ---\n    def tsRaw = record['timestamp']\n    if (!(tsRaw instanceof Number) || (tsRaw instanceof Double && !tsRaw.isFinite()) || (tsRaw instanceof Float && !tsRaw.isFinite())) {\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'MISSING_REQUIRED')\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.field', '@timestamp')\n        session.transfer(flowFile, REL_FAILURE)\n        return\n    }\n    def eventTimestamp = Instant.ofEpochMilli(tsRaw.longValue()).toString()\n\n    // webaclId ARN: arn:aws:wafv2:<region>:<account>:<regional|global>/webacl/<name>/<id>\n    def webaclId = record['webaclId']\n    def host = null\n    def cloudRegion = null\n    def cloudAccount = null\n    if (webaclId instanceof String) {\n        def parts = webaclId.split(':', 6)\n        if (parts.length == 6 && parts[0] == 'arn' && parts[2] == 'wafv2') {\n            cloudRegion = parts[3].isEmpty() ? null : parts[3]\n            cloudAccount = (parts[4] ==~ /[0-9]{12}/) ? parts[4] : null\n            def m = (parts[5] =~ /^(?:regional|global)\\/webacl\\/([^\\/]+)\\/[^\\/]+$/)\n            if (m.matches()) {\n                host = m.group(1)\n            }\n        }\n    }\n    if (host == null || host.isEmpty()) {\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'MISSING_REQUIRED')\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.field', 'host')\n        session.transfer(flowFile, REL_FAILURE)\n        return\n    }\n\n    def rawAction = record['action']\n    def eventAction = (rawAction == 'ALLOW') ? 'allow' : (rawAction == 'BLOCK' ? 'deny' : null)\n    def eventName = nonEmpty(record['terminatingRuleId'])\n\n    def req = (record['httpRequest'] instanceof Map) ? record['httpRequest'] : [:]\n    def srcIp = nonEmpty(req['clientIp'])\n    def httpMethod = nonEmpty(req['httpMethod'])\n    def urlPath = nonEmpty(req['uri'])\n    def urlQuery = nonEmpty(req['args'])\n\n    // user_agent: 대소문자 무관 User-Agent 첫 번째 항목 (없으면 null)\n    // http_headers: 모든 헤더를 소문자 \"이름: 값\" 한 줄씩 \\n 연결, 값 안 \\r/\\n -> 공백, Authorization 그대로, 비면 null\n    def userAgent = null\n    def headerLines = []\n    if (req['headers'] instanceof List) {\n        for (def h : req['headers']) {\n            if (!(h instanceof Map) || !(h['name'] instanceof String)) continue\n            def lowerName = h['name'].toLowerCase(Locale.ROOT)\n            def rawVal = (h['value'] instanceof String) ? h['value'] : ''\n            if (lowerName == 'user-agent' && userAgent == null && !rawVal.isEmpty()) {\n                userAgent = rawVal\n            }\n            def cleanVal = rawVal.replace('\\r', ' ').replace('\\n', ' ')\n            headerLines.add(lowerName + ': ' + cleanVal)\n        }\n    }\n    def httpHeaders = headerLines.isEmpty() ? null : headerLines.join('\\n')\n\n    // rule_labels: labels[].name 목록 (Count 포함, 비면 null). soc:blocklist는 G-13c에서 추가\n    def labelNames = []\n    if (record['labels'] instanceof List) {\n        for (def item : record['labels']) {\n            if (item instanceof Map && item['name'] instanceof String && !item['name'].isEmpty()) {\n                labelNames.add(item['name'])\n            }\n        }\n    }\n    def ruleLabels = labelNames.isEmpty() ? null : labelNames\n\n    // message: {http_method} {url_path} · {src_ip} · {host} · {action} (빈 값은 '-')\n    def eventMessage = messageValue(httpMethod) + ' ' + messageValue(urlPath) +\n        ' · ' + messageValue(srcIp) +\n        ' · ' + host +\n        ' · ' + messageValue(eventAction)\n\n    // httpRequest.country는 옮기지 않음 (GeoIP는 G-04c). user/user_type/dst_ip/dst_port는 Set ingested_at에서 null로 채움\n    wrappedMap = [\n        event_id       : eventId,\n        event_timestamp: eventTimestamp,\n        source_type    : sourceType,\n        host           : host,\n        action         : eventAction,\n        event_name     : eventName,\n        http_method    : httpMethod,\n        url_path       : urlPath,\n        url_query      : urlQuery,\n        user_agent     : userAgent,\n        http_headers   : httpHeaders,\n        rule_labels    : ruleLabels,\n        src_ip         : srcIp,\n        cloud_account  : cloudAccount,\n        cloud_region   : cloudRegion,\n        message        : eventMessage,\n        raw            : rawText\n    ]\n}\n\nbyte[] outBytes = JsonOutput.toJson(wrappedMap).getBytes(StandardCharsets.UTF_8)\nflowFile = session.write(flowFile, { output -> output.write(outBytes) } as OutputStreamCallback)\n\nflowFile = session.putAttribute(flowFile, 'source_type', sourceType)\nflowFile = session.putAttribute(flowFile, 'event_id', eventId)\nsession.transfer(flowFile, REL_SUCCESS)\n"
+        "Script Body" : "// G13a-T-002: NiFi ExecuteScript (Groovy)\n// 기준:\n//   - backend feature/G-04a-collect-cloudtrail (2c3cdd4) ExecuteScript 유지 + aws_waf 분기 추가\n//   - Document main 4f3a026 (G-13_CollectWaf.md 26필드 + 확정 헤더 규칙)\n\nimport java.nio.ByteBuffer\nimport java.nio.charset.CharacterCodingException\nimport java.nio.charset.StandardCharsets\nimport java.security.MessageDigest\nimport java.time.Instant\nimport java.time.format.DateTimeParseException\nimport java.util.Locale\nimport groovy.json.JsonOutput\nimport groovy.json.JsonSlurper\nimport org.apache.nifi.processor.io.OutputStreamCallback\n\ndef flowFile = session.get()\nif (flowFile == null) return\n\n// 토픽 이름으로 로그 소스 결정 (헤더·메시지 키는 보지 않음)\ndef sourceTypes = ['logs.raw.trail': 'cloudtrail', 'logs.raw.waf': 'aws_waf']\ndef sourceType = sourceTypes[flowFile.getAttribute('kafka.topic')]\nif (sourceType == null) {\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\nbyte[] raw = session.read(flowFile).withCloseable { input -> input.bytes }\n\nString rawText\ntry {\n    rawText = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(raw)).toString()\n} catch (CharacterCodingException e) {\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'PARSE_ERROR')\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\ndef record\ntry {\n    record = new JsonSlurper().parseText(rawText)\n} catch (Exception e) {\n    record = null\n}\nif (!(record instanceof Map)) {\n    flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'PARSE_ERROR')\n    session.transfer(flowFile, REL_FAILURE)\n    return\n}\n\ndef digest = MessageDigest.getInstance('SHA-256')\ndigest.update((sourceType + '\\n').getBytes(StandardCharsets.UTF_8))\ndigest.update(raw)\ndef eventId = digest.digest().encodeHex().toString()\n\ndef nonEmpty = { value ->\n    value instanceof String && !value.isEmpty() ? value : null\n}\ndef messageValue = { value ->\n    value instanceof String && !value.isBlank() ? value : '-'\n}\n\ndef wrappedMap = null\n\nif (sourceType == 'cloudtrail') {\n    // --- 기존 G-04a CloudTrail 처리 그대로 유지 ---\n    def eventTime = record['eventTime']\n    def timeFailure = null\n\n    if (eventTime == null || (eventTime instanceof String && eventTime.isBlank())) {\n        timeFailure = 'MISSING_REQUIRED'\n    } else if (!(eventTime instanceof String)) {\n        timeFailure = 'INVALID_VALUE'\n    } else {\n        try {\n            record['eventTime'] = Instant.parse(eventTime).toString()\n        } catch (DateTimeParseException ignored) {\n            timeFailure = 'INVALID_VALUE'\n        }\n    }\n\n    if (timeFailure != null) {\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', timeFailure)\n        session.transfer(flowFile, REL_FAILURE)\n        return\n    }\n\n    def identity = record['userIdentity']\n    def accountId = identity instanceof Map ? identity['accountId'] : null\n    def validAccountId = accountId instanceof String && (accountId ==~ /[0-9]{12}/)\n    def cloudAccount = validAccountId ? accountId : null\n\n    def eventUser = null\n    if (identity instanceof Map) {\n        for (String field : ['arn', 'invokedBy', 'userName', 'principalId', 'accountId']) {\n            def value = identity[field]\n            if (value instanceof String && !value.isBlank()) {\n                eventUser = value\n                break\n            }\n        }\n    }\n\n    def response = record['responseElements']\n    def consoleLoginFailed = response instanceof Map && response['ConsoleLogin'] == 'Failure'\n    def eventAction = (record.containsKey('errorCode') || consoleLoginFailed) ? 'failure' : 'success'\n\n    def errorCode = record['errorCode']\n    def messageAction = eventAction\n    if (eventAction == 'failure' && errorCode instanceof String && !errorCode.isBlank()) {\n        messageAction = eventAction + '(' + errorCode + ')'\n    }\n\n    def eventMessage = [\n        messageValue(record['eventName']),\n        messageValue(eventUser),\n        messageValue(record['sourceIPAddress']),\n        messageAction\n    ].join(' · ')\n\n    // 보안 그룹에 인바운드를 더한 기록에서 연 포트 범위를 꺼냄\n    def openPorts = null\n    if (record['eventName'] == 'AuthorizeSecurityGroupIngress') {\n        def params = record['requestParameters']\n        def permissions = params instanceof Map ? params['ipPermissions'] : null\n        def items = permissions instanceof Map ? permissions['items'] : null\n\n        // items가 비어 있으면 옛 호출 방식 -> requestParameters 바로 아래의 포트를 봄\n        def rules = items instanceof List && !items.isEmpty() ? items : [params]\n\n        def ranges = []\n        for (rule in rules) {\n            if (!(rule instanceof Map)) continue\n            def protocol = rule['ipProtocol']?.toString()?.toLowerCase()\n\n            // ICMP의 fromPort는 포트가 아니라 ICMP 유형 번호라서 건너뜀\n            if (protocol in ['icmp', 'icmpv6', '1', '58']) continue\n\n            // -1은 모든 프로토콜이라 포트도 전부 열림\n            def first = protocol == '-1' ? 0 : rule['fromPort']\n            def last = protocol == '-1' ? 65535 : rule['toPort']\n\n            // 포트가 없거나 0~65535를 벗어난 항목은 건너뜀\n            if (!(first instanceof Integer) || !(last instanceof Integer)) continue\n            if (first < 0 || first > last || last > 65535) continue\n\n            ranges << [gte: first, lte: last]\n        }\n\n        openPorts = ranges.unique() ?: null    // 같은 범위는 한 번만, 하나도 없으면 null\n    }\n\n    wrappedMap = [\n        event_id     : eventId,\n        source_type  : sourceType,\n        raw          : rawText,\n        cloud_account: cloudAccount,\n        user         : eventUser,\n        action       : eventAction,\n        message      : eventMessage,\n        dst_port     : openPorts,\n        record       : record\n    ]\n} else if (sourceType == 'aws_waf') {\n    // --- G-13a AWS WAFv2 처리 (26필드 + 확정 헤더 규칙) ---\n    def tsRaw = record['timestamp']\n    if (!(tsRaw instanceof Number) || (tsRaw instanceof Double && !tsRaw.isFinite()) || (tsRaw instanceof Float && !tsRaw.isFinite())) {\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'MISSING_REQUIRED')\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.field', '@timestamp')\n        session.transfer(flowFile, REL_FAILURE)\n        return\n    }\n    def eventTimestamp = Instant.ofEpochMilli(tsRaw.longValue()).toString()\n\n    // webaclId ARN: arn:aws:wafv2:<region>:<account>:<regional|global>/webacl/<name>/<id>\n    def webaclId = record['webaclId']\n    def host = null\n    def cloudRegion = null\n    def cloudAccount = null\n    if (webaclId instanceof String) {\n        def parts = webaclId.split(':', 6)\n        if (parts.length == 6 && parts[0] == 'arn' && parts[2] == 'wafv2') {\n            cloudRegion = parts[3].isEmpty() ? null : parts[3]\n            cloudAccount = (parts[4] ==~ /[0-9]{12}/) ? parts[4] : null\n            def m = (parts[5] =~ /^(?:regional|global)\\/webacl\\/([^\\/]+)\\/[^\\/]+$/)\n            if (m.matches()) {\n                host = m.group(1)\n            }\n        }\n    }\n    if (host == null || host.isEmpty()) {\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.reason', 'MISSING_REQUIRED')\n        flowFile = session.putAttribute(flowFile, 'normalize.failure.field', 'host')\n        session.transfer(flowFile, REL_FAILURE)\n        return\n    }\n\n    def rawAction = record['action']\n    def eventAction = (rawAction == 'ALLOW') ? 'allow' : (rawAction == 'BLOCK' ? 'deny' : null)\n    def eventName = nonEmpty(record['terminatingRuleId'])\n\n    def req = (record['httpRequest'] instanceof Map) ? record['httpRequest'] : [:]\n    def srcIp = nonEmpty(req['clientIp'])\n    def httpMethod = nonEmpty(req['httpMethod'])\n    def urlPath = nonEmpty(req['uri'])\n    def urlQuery = nonEmpty(req['args'])\n\n    // user_agent: 대소문자 무관 User-Agent 첫 번째 항목 (없으면 null)\n    // http_headers: 모든 헤더를 소문자 \"이름: 값\" 한 줄씩 \\n 연결, 값 안 \\r/\\n -> 공백, Authorization 그대로, 비면 null\n    def userAgent = null\n    def headerLines = []\n    if (req['headers'] instanceof List) {\n        for (def h : req['headers']) {\n            if (!(h instanceof Map) || !(h['name'] instanceof String)) continue\n            def lowerName = h['name'].toLowerCase(Locale.ROOT)\n            def rawVal = (h['value'] instanceof String) ? h['value'] : ''\n            if (lowerName == 'user-agent' && userAgent == null && !rawVal.isEmpty()) {\n                userAgent = rawVal\n            }\n            def cleanVal = rawVal.replace('\\r', ' ').replace('\\n', ' ')\n            headerLines.add(lowerName + ': ' + cleanVal)\n        }\n    }\n    def httpHeaders = headerLines.isEmpty() ? null : headerLines.join('\\n')\n\n    // rule_labels: labels[].name 목록 (Count 포함, 비면 null). soc:blocklist는 G-13c에서 추가\n    def labelNames = []\n    if (record['labels'] instanceof List) {\n        for (def item : record['labels']) {\n            if (item instanceof Map && item['name'] instanceof String && !item['name'].isEmpty()) {\n                labelNames.add(item['name'])\n            }\n        }\n    }\n    def ruleLabels = labelNames.isEmpty() ? null : labelNames\n\n    // message: {http_method} {url_path} · {src_ip} · {host} · {action} (빈 값은 '-')\n    def eventMessage = messageValue(httpMethod) + ' ' + messageValue(urlPath) +\n        ' · ' + messageValue(srcIp) +\n        ' · ' + host +\n        ' · ' + messageValue(eventAction)\n\n    // httpRequest.country는 옮기지 않음 (GeoIP는 G-04c). user/user_type/dst_ip/dst_port는 Set ingested_at에서 null로 채움\n    wrappedMap = [\n        event_id       : eventId,\n        event_timestamp: eventTimestamp,\n        source_type    : sourceType,\n        host           : host,\n        action         : eventAction,\n        event_name     : eventName,\n        http_method    : httpMethod,\n        url_path       : urlPath,\n        url_query      : urlQuery,\n        user_agent     : userAgent,\n        http_headers   : httpHeaders,\n        rule_labels    : ruleLabels,\n        src_ip         : srcIp,\n        cloud_account  : cloudAccount,\n        cloud_region   : cloudRegion,\n        message        : eventMessage,\n        raw            : rawText\n    ]\n}\n\nbyte[] outBytes = JsonOutput.toJson(wrappedMap).getBytes(StandardCharsets.UTF_8)\nflowFile = session.write(flowFile, { output -> output.write(outBytes) } as OutputStreamCallback)\n\nflowFile = session.putAttribute(flowFile, 'source_type', sourceType)\nflowFile = session.putAttribute(flowFile, 'event_id', eventId)\nsession.transfer(flowFile, REL_SUCCESS)\n"
       },
       "propertyDescriptors" : {
         "Script File" : {
@@ -1312,6 +1650,23 @@
         "provided" : false,
         "sensitive" : false,
         "value" : "PLAINTEXT"
+      }, {
+        "description" : "",
+        "name" : "NIFI_DB_PASSWORD",
+        "provided" : false,
+        "sensitive" : true
+      }, {
+        "description" : "",
+        "name" : "POSTGRES_JDBC_URL",
+        "provided" : false,
+        "sensitive" : false,
+        "value" : "jdbc:postgresql://postgres:5432/zerolog?connectTimeout=2&socketTimeout=2"
+      }, {
+        "description" : "",
+        "name" : "REDIS_CONNECTION_STRING",
+        "provided" : false,
+        "sensitive" : false,
+        "value" : "redis:6379"
       } ]
     }
   },
@@ -1319,6 +1674,6 @@
   "snapshotMetadata" : {
     "author" : "admin",
     "flowIdentifier" : "normalize",
-    "timestamp" : 1797666304316
+    "timestamp" : 1798420645966
   }
 }
