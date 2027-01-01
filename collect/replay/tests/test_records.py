@@ -1,7 +1,7 @@
 import json
 import pytest
 
-from replay.records import check_records, read_records
+from replay.records import check_records, read_records, sort_records
 
 A = {"eventName": "A"}
 B = {"eventName": "B"}
@@ -51,3 +51,16 @@ def test_valid_records_pass():
 def test_invalid_records_raise(records):
     with pytest.raises(ValueError):
         check_records(records)
+
+LOGIN = {"eventName": "로그인", "eventTime": "2023-07-10T10:00:01Z"}
+USER = {"eventName": "사용자 만들기", "eventTime": "2023-07-10T10:00:05Z"}
+GRANT = {"eventName": "권한 주기", "eventTime": "2023-07-10T10:00:05Z"}
+
+# 파일에 적힌 방향이 달라도 일어난 순서가 같은지 확인
+@pytest.mark.parametrize("records", [
+    [LOGIN, USER, GRANT],    # 오래된 기록부터 적힘
+    [GRANT, USER, LOGIN],    # 최근 기록부터 적힘
+    [USER, LOGIN, GRANT],    # 순서가 섞임
+])
+def test_sort_records_by_time(records):
+    assert sort_records(records) == [LOGIN, USER, GRANT]

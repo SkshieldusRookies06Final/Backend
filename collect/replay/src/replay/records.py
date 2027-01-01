@@ -49,3 +49,17 @@ def check_records(records):
         # ValueError: 시각 형식이 아님
         except (KeyError, TypeError, ValueError):
             raise ValueError(f"{number}번째 기록의 eventTime을 읽을 수 없음")
+
+# 기록을 일어난 순서로 정렬한 새 리스트로 반환
+# 시각이 같은 기록은 파일에 적힌 순서로 정함
+# 최근 기록부터 적힌 파일은 적힌 순서가 반대라 먼저 뒤집음
+def sort_records(records):
+    ordered = list(records)    # 받은 리스트를 바꾸지 않게 복사
+
+    # 첫 기록이 마지막 기록보다 늦으면 최근 기록부터 적힌 파일이므로 먼저 뒤집음
+    if parse_event_time(ordered[0]) > parse_event_time(ordered[-1]):
+        ordered.reverse()
+
+    # sort는 시각이 같은 기록의 앞뒤 순서를 바꾸지 않음
+    ordered.sort(key=parse_event_time)
+    return ordered
