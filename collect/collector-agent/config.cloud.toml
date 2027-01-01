@@ -22,3 +22,8 @@ region = "ap-northeast-2"    # 서울
 name = "cloudtrail"
 log_group = "soc-cloudtrail"
 topic = "logs.raw.trail"
+
+[[sources]]
+name = "aws_waf"
+log_group = "aws-waf-logs-soc"
+topic = "logs.raw.waf"
