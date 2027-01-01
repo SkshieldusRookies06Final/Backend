@@ -1,0 +1,198 @@
+# 리플레이할 파일 표
+# round: 회차 번호, kind: attack(공격) | control(대조군)
+# path: replay_data 폴더 안의 파일 위치, dataset: 원본 데이터셋
+# rule: 이 파일을 넣으면 울려야 하는 탐지 규칙
+# group_key: 그 규칙이 알림을 나누는 기준이 되는 이벤트 필드
+# technique: 어떤 공격인지, 검증 데이터의 기법 칸에 적을 값
+
+[[files]]
+round = 1
+kind = "attack"
+path = "attack/01_Invictus_CloudTrail_us-east-1_20230710T1215Z.json"
+dataset = "Invictus"
+rule = "R-001"
+group_key = "user"
+technique = "22번 포트를 인터넷 전체에 연다"
+
+[[files]]
+round = 2
+kind = "attack"
+path = "attack/02_Splunk_aws_mfa_disabled.json"
+dataset = "Splunk"
+rule = "R-002"
+group_key = "cloud_account"
+technique = "루트 계정의 MFA를 끈다"
+
+[[files]]
+round = 3
+kind = "attack"
+path = "attack/03_Stratus_cloudtrail-stop.json"
+dataset = "Stratus"
+rule = "R-003"
+group_key = "user"
+technique = "활동 기록을 멈춘다"
+
+[[files]]
+round = 4
+kind = "attack"
+path = "attack/04_Stratus_cloudtrail-delete.json"
+dataset = "Stratus"
+rule = "R-003"
+group_key = "user"
+technique = "활동 기록을 지운다"
+
+[[files]]
+round = 5
+kind = "attack"
+path = "attack/05_Stratus_iam-create-admin-user.json"
+dataset = "Stratus"
+rule = "R-004"
+group_key = "user"
+technique = "관리자 권한을 가진 사용자를 만든다"
+
+[[files]]
+round = 6
+kind = "attack"
+path = "attack/06_Stratus_cloudtrail-event-selectors.json"
+dataset = "Stratus"
+rule = "R-005"
+group_key = "user"
+technique = "활동 기록의 설정을 바꾼다"
+
+[[files]]
+round = 7
+kind = "attack"
+path = "attack/07_Splunk_aws_mulitple_failed_console_login.json"
+dataset = "Splunk"
+rule = "R-102"
+group_key = "src_ip"
+technique = "콘솔 로그인에 반복해 실패한다"
+
+[[files]]
+round = 8
+kind = "attack"
+path = "attack/08_Splunk_aws_multiple_login_fail_per_user.json"
+dataset = "Splunk"
+rule = "R-102"
+group_key = "src_ip"
+technique = "콘솔 로그인에 반복해 실패한다"
+
+[[files]]
+round = 9
+kind = "control"
+path = "control/09_DSN_access_token_manipulation.json"
+dataset = "DSN"
+
+[[files]]
+round = 10
+kind = "control"
+path = "control/10_DSN_account_manipulation.json"
+dataset = "DSN"
+
+[[files]]
+round = 11
+kind = "control"
+path = "control/11_DSN_archive_collected_data.json"
+dataset = "DSN"
+
+[[files]]
+round = 12
+kind = "control"
+path = "control/12_DSN_automated_collection.json"
+dataset = "DSN"
+
+[[files]]
+round = 13
+kind = "control"
+path = "control/13_DSN_automated_exfiltration.json"
+dataset = "DSN"
+
+[[files]]
+round = 14
+kind = "control"
+path = "control/14_DSN_cloud_administration_command.json"
+dataset = "DSN"
+
+[[files]]
+round = 15
+kind = "control"
+path = "control/15_DSN_create_account.json"
+dataset = "DSN"
+
+[[files]]
+round = 16
+kind = "control"
+path = "control/16_DSN_credentials_from_password_stores.json"
+dataset = "DSN"
+
+[[files]]
+round = 17
+kind = "control"
+path = "control/17_DSN_data_destruction.json"
+dataset = "DSN"
+
+[[files]]
+round = 18
+kind = "control"
+path = "control/18_DSN_data_encrypted_for_impact.json"
+dataset = "DSN"
+
+[[files]]
+round = 19
+kind = "control"
+path = "control/19_DSN_data_manipulation.json"
+dataset = "DSN"
+
+[[files]]
+round = 20
+kind = "control"
+path = "control/20_DSN_data_staged.json"
+dataset = "DSN"
+
+[[files]]
+round = 21
+kind = "control"
+path = "control/21_DSN_defacement.json"
+dataset = "DSN"
+
+[[files]]
+round = 22
+kind = "control"
+path = "control/22_DSN_disk_wipe.json"
+dataset = "DSN"
+
+[[files]]
+round = 23
+kind = "control"
+path = "control/23_DSN_drive_by_compromise.json"
+dataset = "DSN"
+
+[[files]]
+round = 24
+kind = "control"
+path = "control/24_DSN_event_triggered_execution.json"
+dataset = "DSN"
+
+[[files]]
+round = 25
+kind = "control"
+path = "control/25_DSN_exploit_public_facing_application.json"
+dataset = "DSN"
+
+[[files]]
+round = 26
+kind = "control"
+path = "control/26_DSN_implant_internal_image.json"
+dataset = "DSN"
+
+[[files]]
+round = 27
+kind = "control"
+path = "control/27_DSN_inhibit_system_recovery.json"
+dataset = "DSN"
+
+[[files]]
+round = 28
+kind = "control"
+path = "control/28_DSN_scheduled_task_job.json"
+dataset = "DSN"

@@ -1,7 +1,8 @@
-# 리플레이 스크립트. Python 버전과 의존성은 담당이 정한다.
+# 리플레이 스크립트
 [project]
 name = "replay"
 version = "0.0.0"
+requires-python = ">=3.12"
 description = "리플레이 스크립트"
 dependencies = []
 
