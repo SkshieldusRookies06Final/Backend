@@ -21,6 +21,7 @@ dependencies {
     testImplementation 'org.apache.nifi:nifi-scripting-processors:2.13.0'
     testImplementation 'org.apache.nifi:nifi-jolt-processors:2.13.0'
     testImplementation 'org.apache.nifi:nifi-standard-processors:2.13.0'
+    testImplementation 'org.apache.nifi:nifi-record-serialization-services:2.13.0'
     testRuntimeOnly 'org.apache.nifi:nifi-property-utils:2.13.0'
 
     testImplementation 'org.apache.groovy:groovy-jsr223:6.0.0'
