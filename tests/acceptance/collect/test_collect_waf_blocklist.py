@@ -1,7 +1,8 @@
-# G13c-T-001 인수 시험
+# G13c-T-001 · G13c-T-002 인수 시험
 # 기준: Document docs/stories/G-13c.md 인수조건
 #   - test_collect_blocklist_deny_gets_label         (T-001)
 #   - test_collect_other_deny_has_no_blocklist_label (T-001)
+#   - test_collect_blocklist_lookup_failure_continues (T-002)
 # 전제: G-04c와 G-13a가 합쳐진 normalize 흐름이 로컬 NiFi에서 실행 중
 #       로컬 Kafka · PostgreSQL · Redis 실행 중
 
@@ -14,6 +15,8 @@ from enrich_support import (
     clear_enrich_cache,
     delete_blocked_ip,
     insert_blocked_ip,
+    start_postgres,
+    stop_postgres,
 )
 from normalize_support import (
     DLQ_TOPIC,
@@ -116,6 +119,16 @@ def blocked_ip():
     delete_blocked_ip(row_id)
 
 
+@pytest.fixture
+def postgres_down(blocked_ip):
+    """차단 목록에 넣은 뒤 PostgreSQL을 끄고, 시험이 끝나면 다시 켠다."""
+    try:
+        stop_postgres()
+        yield
+    finally:
+        start_postgres()
+
+
 def test_collect_blocklist_deny_gets_label(blocked_ip):
     """목록에 있는 출발지의 차단 기록에는 표시가 붙고, 원래 표시도 남는다."""
     event = normalize_one(BLOCKED_IP)
@@ -125,4 +138,10 @@ def test_collect_blocklist_deny_gets_label(blocked_ip):
 def test_collect_other_deny_has_no_blocklist_label(blocked_ip):
     """목록에 다른 주소가 있어도, 목록에 없는 출발지에는 표시가 붙지 않는다."""
     event = normalize_one(OTHER_IP)
+    assert event["rule_labels"] == [WAF_LABEL]
+
+
+def test_collect_blocklist_lookup_failure_continues(postgres_down):
+    """목록에 있는 출발지라도 조회가 실패하면 표시 없이 정규화를 이어 간다."""
+    event = normalize_one(BLOCKED_IP)
     assert event["rule_labels"] == [WAF_LABEL]
