@@ -1,0 +1,15 @@
+# 리플레이 설정 - 개발(로컬)용
+# 경로는 collect/replay에서 실행할 때 기준
+# 파일 표
+files_table = "replay_files.toml"
+# 리플레이할 파일이 있는 폴더
+data_dir = "../../../replay_data"
+# 보낼 기록을 저장하는 파일
+saved_path = "replay_run.jsonl"
+
+[kafka]
+bootstrap_servers = "localhost:9092"
+# collect_batch_max_bytes 값
+batch_max_bytes = 1048576
+# TLS로 접속할 때만 사용, 없으면 평문
+# ca_path = "ca.pem"

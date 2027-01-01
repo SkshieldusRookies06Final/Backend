@@ -4,7 +4,15 @@ name = "replay"
 version = "0.0.0"
 requires-python = ">=3.12"
 description = "리플레이 스크립트"
-dependencies = []
-
+dependencies = [
+    # Kafka로 보내는 라이브러리
+    "confluent-kafka==2.16.2",
+]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# pytest가 import할 코드를 찾는 폴더
+pythonpath = [
+    "src",    # replay 폴더
+    "../collector-agent/src",    # collector_agent(sender.py)
+]
