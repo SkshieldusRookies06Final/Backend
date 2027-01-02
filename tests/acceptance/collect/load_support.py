@@ -4,13 +4,21 @@ import time
 from uuid import uuid4
 
 import requests
-from confluent_kafka import Producer
+from confluent_kafka import (
+    OFFSET_BEGINNING,
+    Consumer,
+    KafkaError,
+    Producer,
+    TopicPartition,
+)
 
 ES_URL = os.environ.get("ES_URL", "http://127.0.0.1:9200")
 KAFKA = "localhost:9092"
 NORMALIZED_TOPIC = "logs.normalized"
+PRE_NORMALIZE_DLQ = "logs.dlq.pre-normalize"
+POST_NORMALIZE_DLQ = "logs.dlq.post-normalize"
 
-WAIT_LIMIT_SECONDS = 30    # 저장되기를 기다리는 최대 시간
+WAIT_LIMIT_SECONDS = 30    # 저장이나 DLQ 메시지를 기다리는 최대 시간
 
 # 정규화를 마친 이벤트 제작
 def make_event(timestamp):
@@ -66,3 +74,71 @@ def delete_documents(event):
         requests.delete(
             f"{ES_URL}/{document['_index']}/_doc/{document['_id']}", timeout=10
         ).raise_for_status()
+
+# 이벤트의 DLQ 메시지가 나올 때까지 토픽을 읽고, 메시지의 키와 값을 반환
+# 제한 시간 안에 나오지 않으면 AssertionError 발생
+def wait_for_dlq_message(event):
+    event_id = event["event_id"].encode("utf-8")
+    consumer = Consumer({
+        "bootstrap.servers": KAFKA,
+        "group.id": f"test-load-{uuid4().hex}",
+        "auto.offset.reset": "earliest",
+        "enable.auto.commit": False,
+    })
+    deadline = time.monotonic() + WAIT_LIMIT_SECONDS
+
+    try:
+        consumer.subscribe([POST_NORMALIZE_DLQ])
+
+        while time.monotonic() < deadline:
+            message = consumer.poll(1)
+            if message is None:
+                continue
+            assert message.error() is None, message.error()
+
+            # event_id가 들어 있는 메시지만 반환
+            if event_id in message.value():
+                value = json.loads(message.value())
+                return message.key(), value
+    finally:
+        consumer.close()
+
+    raise AssertionError(f"{WAIT_LIMIT_SECONDS}초 안에 DLQ에서 찾지 못함")
+
+# 토픽을 처음부터 끝까지 읽고, 이벤트의 메시지가 몇 건인지 반환
+def count_dlq_messages(topic, event):
+    event_id = event["event_id"].encode("utf-8")
+    consumer = Consumer({
+        "bootstrap.servers": KAFKA,
+        "group.id": f"test-load-{uuid4().hex}",
+        "enable.auto.commit": False,
+        "enable.partition.eof": True,    # 파티션의 끝을 알림
+    })
+    count = 0
+    finished = set()    # 끝까지 읽은 파티션 번호
+
+    try:
+        metadata = consumer.list_topics(topic, timeout=10)
+        partitions = metadata.topics[topic].partitions
+        consumer.assign([
+            TopicPartition(topic, number, OFFSET_BEGINNING)
+            for number in partitions
+        ])
+
+        while len(finished) < len(partitions):
+            message = consumer.poll(10)
+            assert message is not None, "DLQ를 끝까지 읽지 못함"
+
+            error = message.error()
+            if error is None:
+                if event_id in message.value():
+                    count += 1
+            else:
+                # 파티션 끝 알림은 메시지가 아니므로 세지 않음
+                # 그 밖의 오류면 시험 실패
+                assert error.code() == KafkaError._PARTITION_EOF, error
+                finished.add(message.partition())
+    finally:
+        consumer.close()
+
+    return count
