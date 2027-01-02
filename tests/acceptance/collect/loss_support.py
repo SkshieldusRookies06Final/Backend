@@ -70,7 +70,7 @@ def find_stored_ids(event_ids):
     return {document["_id"] for document in documents}  # 찾은 문서 id의 집합으로 반환
 
 # DLQ 메시지에 담긴 원본 로그로 event_id를 계산해 반환
-# 적재 실패가 아닌 정규화 후 DLQ 메시지는 None 반환
+# 적재 실패가 아니거나 읽을 수 없는 메시지는 None 반환
 def get_dlq_event_id(topic, value):
     message = json.loads(value)
 
@@ -84,7 +84,11 @@ def get_dlq_event_id(topic, value):
         return None
 
     # original이 정규화 이벤트이므로 그 안의 raw가 원본 로그
-    event = json.loads(message["original"])
+    try:
+        event = json.loads(message["original"])
+    except json.JSONDecodeError:
+        # 읽을 수 없는 메시지는 원본 로그를 알 수 없음
+        return None
     raw = event["raw"].encode("utf-8")
     return compute_event_id(event["source_type"], raw)
 
