@@ -192,22 +192,22 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
 
   "평가 결과" should "오류 · 사유를 칸으로 내고, 같은 입력이면 같은 답이다" in {
     val set   = RuleSetBuilder.fromRows(Vector(RawRule))
-    val first = MinimalMatcher.detect(set, badRaw("e1"), 1765929600000L)
+    val first = MinimalMatcher.detect(set, badRaw("e1"))
     first.alert shouldBe None
     first.ruleError.get should include("R-004")
     first.ruleError.get should include("JSON")
-    MinimalMatcher.detect(set, badRaw("e1"), 1765929600000L) shouldBe first
+    MinimalMatcher.detect(set, badRaw("e1")) shouldBe first
 
-    val ok = MinimalMatcher.detect(set, good("e2"), 1765929600000L)
+    val ok = MinimalMatcher.detect(set, good("e2"))
     ok.ruleError shouldBe None
     ok.matched.map(_.ruleId) shouldBe Vector("R-004")
-    mapper.readTree(ok.alert.get).get("detected_at").asText() shouldBe "2025-12-17T00:00:00Z" // 시각은 밖에서 받은 값 그대로
+    MinimalMatcher.detect(set, good("e2")) shouldBe ok                // 현재 시각이 섞이지 않는다 — detected_at은 UDF 밖에서 붙인다
   }
 
   it should "이벤트 자체를 읽을 수 없으면 버리지 않고 오류로 돌린다" in {
     val set = RuleSetBuilder.fromRows(Vector(RawRule))
-    MinimalMatcher.detect(set, "{not json", 0L).ruleError.isDefined shouldBe true
-    MinimalMatcher.detect(set, """{"source_type": "cloudtrail"}""", 0L).ruleError.isDefined shouldBe true // event_id 없음
+    MinimalMatcher.detect(set, "{not json").ruleError.isDefined shouldBe true
+    MinimalMatcher.detect(set, """{"source_type": "cloudtrail"}""").ruleError.isDefined shouldBe true // event_id 없음
   }
 
   // ---------------------------------------------------------------------------
@@ -271,7 +271,7 @@ final class DetectRuleErrorSpec extends AnyFlatSpec with Matchers with BeforeAnd
     val (key, value) = alerts.head
     key shouldBe "R-004|user-e-key"                                   // RawRule 의 group_by = user
     val alert = mapper.readTree(value)
-    key shouldBe alert.get("rule_id").asText() + "|" + alert.get("group").get("value").asText()
+    key shouldBe alert.get("rule_id").asText() + "|" + alert.get("group").get("user").asText()   // group = {그룹 키 필드: 값}
   }
 
   it should "event_id 가 없어 대조하지 못한 이벤트도 DLQ 키는 source_type 이다" in {

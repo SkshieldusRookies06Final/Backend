@@ -7,31 +7,24 @@ import java.util.Locale
 
 import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
 
-/**
- * 조건 평가기 — (규칙 하나 × 이벤트 하나)가 맞는지 판정한다(G06a-T-002).
+/** 규칙 하나 × 이벤트 하나가 맞는지 판정
  *
- * - `all`: **전부 맞아야** 일치다. 칸은 적힌 차례로 보고, 맞지 않는 칸을 만나면 거기서 멈춘다.
- *   그래서 싼 줄(`event_name` 같은)을 앞에, `raw`를 보는 줄을 뒤에 적으면 `raw`를 읽는 일이 줄어든다.
- * - `any`: **하나라도 맞으면** 일치다. 맞는 줄을 만나면 거기서 멈춘다. 못 만나면 끝까지 보고 이 차례로 정한다 —
- *   평가 오류가 있었으면 오류 → 안 맞는 줄이 있었으면 안 맞음 → 전부 필드 없음이면 필드 없음.
- *   오류가 나도 멈추지 않는 이유: 한 필드의 타입이 틀렸다고 다른 필드에서 잡힌 공격을 놓치면 안 된다(줄 차례와 상관없이 같은 답).
- * - `not_in` · `not_regex`: 값이 있을 때만 뒤집는다. 필드 없음 · 평가 오류는 그대로 둔다
- *   (필드 없음을 뒤집으면 그 필드가 없는 정상 이벤트가 전부 울린다).
- * - 판정은 넷이다. 맞음 · 안 맞음 · 필드 없음(`on_missing` — T-003) · 평가 오류(`RULE_ERROR` DLQ — T-004).
- *   - 필드 없음: 필드가 이벤트에 없거나 값이 JSON `null`이다. `raw` 안쪽 경로가 중간에 끊긴 것도 필드 없음이다.
- *   - 평가 오류: 필드는 있는데 연산자에 맞지 않는 타입이다. 조건이 `raw`를 보는데 `raw`가 JSON으로 읽히지 않는 것도 오류다
- *     (필드 없음이 아니므로 `on_missing`으로 건너뛰지 않는다).
- * - 순수 함수다. 규칙과 이벤트만 보고, 시각 · 난수 · 바깥 상태를 쓰지 않는다(Spark가 다시 돌려도 같은 답).
- * - 모든 규칙에 대어 보는 루프와 걸린 규칙 모으기는 `MinimalMatcher`(T-001)가 한다. 여기는 한 쌍만 본다.
- */
+ * [all] => 전부 맞아야 일치다. 칸은 적힌 차례로 보고, 맞지 않는 칸을 만나면 거기서 멈춘다.
+ *          그래서 싼 줄(`event_name` 같은)을 앞에, `raw`를 보는 줄을 뒤에 적으면 `raw`를 읽는 일이 줄어든다.
+ * [any] => 하나라도 맞으면 일치다. 맞는 줄을 만나면 거기서 멈춘다. 못 만나면 끝까지 보고 이 차례로 정한다.
+ *          평가 오류가 있었으면 오류 -> 안 맞는 줄이 있었으면 안 맞음 -> 전부 필드 없음이면 필드 없음.
+ * [not_in · not_regex] =>  값이 있을 때만 뒤집는다. 필드 없음 · 평가 오류는 그대로 둔다
+ *
+ * 모든 규칙에 대어 보는 루프와 걸린 규칙 모으기는 `MinimalMatcher`(T-001)가 한다. 여기는 한 쌍만 본다. */
 private[detect] object ConditionEvaluator {
 
   sealed trait Verdict extends Serializable
+
   object Verdict {
     case object Matched                          extends Verdict
     case object NotMatched                       extends Verdict
-    final case class Missing(field: String)      extends Verdict // 조건이 보는 필드가 없다 → on_missing
-    final case class Failed(reason: String)      extends Verdict // 평가 오류 → RULE_ERROR
+    final case class Missing(field: String)      extends Verdict
+    final case class Failed(reason: String)      extends Verdict
   }
 
   private object Holder { val mapper: ObjectMapper = new ObjectMapper() }

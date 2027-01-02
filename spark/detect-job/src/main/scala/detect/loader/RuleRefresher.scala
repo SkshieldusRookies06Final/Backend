@@ -36,10 +36,8 @@ final class RuleRefresher(val loader: RuleLoader) {
   /** 마지막 읽기에서 DB에 닿지 못해 직전 규칙셋으로 계속하고 있는지. */
   def keptLastKnownGood: Boolean = kept
 
-  /**
-   * 한 번 살펴본다. 받아 둔 신호가 있으면 다시 읽는다.
-   * @return 이번에 다시 읽었으면 true
-   */
+  /** 한 번 살펴본다. 받아 둔 신호가 있으면 다시 읽는다.
+   * @return 이번에 다시 읽었으면 true */
   def tick(): Boolean = {
     if (!requested.getAndSet(false)) return false
 

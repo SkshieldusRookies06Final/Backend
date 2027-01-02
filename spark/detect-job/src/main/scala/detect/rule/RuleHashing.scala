@@ -9,7 +9,7 @@ import java.time.format.DateTimeFormatter
 
 
 /**
- * 규칙셋 서명(해시)과 탐지 식별자 해시를 만드는 곳.
+ * 규칙셋 서명(해시)을 만드는 곳. 탐지 식별자(`detection_id`)는 `DetectionId`가 여기의 `sha256Hex`로 만든다.
  */
 private[detect] object RuleHashing {
   /**
@@ -52,10 +52,6 @@ private[detect] object RuleHashing {
     bytes.foreach(b => sb.append(f"${b & 0xff}%02x"))
     sb.toString()
   }
-
-  /** `detection_id`의 입력은 `event_id + '|' + 규칙 번호(오름차순, ',' 연결)`이다(`02-3_Alert.md`). */
-  def detectionId(eventId: String, matchedRuleIds: Seq[String]): String =
-    sha256Hex(eventId + "|" + matchedRuleIds.sorted.mkString(","))
 
   /** 시각을 ISO 형식 문자열로 고정한다 — 탐지 결과의 `detected_at` · 로그에 쓰므로 표기가 실행 환경에 따라 달라지면 안 된다. */
   def formatInstant(instant: Instant): String =

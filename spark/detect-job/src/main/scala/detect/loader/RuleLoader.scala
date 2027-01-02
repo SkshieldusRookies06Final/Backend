@@ -18,7 +18,7 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: OpsAlarmSink = 
 
   def current: Option[RuleSet] = active
 
-  /**  */
+  /** 재시도 요청을 한다. */
   def refresh(): RefreshResult = {
     try {
       val rows      = rowSource.readRows()
@@ -61,10 +61,10 @@ final class RuleLoader(val rowSource: RuleRowSource, val alarms: OpsAlarmSink = 
     }
   }
 
-  /** 콜드 스타트에서 규칙을 얻을 때까지 재시도한다(정해진 동작 — 「닿을 때까지 재시도」)
+  /** 콜드 스타트에서 규칙을 얻을 때까지 재시도
    *
    * `timeoutMillis`가 지나도 규칙이 없으면 예외를 던진다. 조용히 배치를 건너뛰면
-   * 그 사이 이벤트가 오프셋만 넘어가 사라지기 때문이다(무손실 위반).
+   *  그 사이 이벤트가 오프셋만 넘어가 사라지기 때문
    * `intervalMillis`는 재시도 사이 쉬는 시간 — 1초면 DB가 금방 돌아왔을 때 빨리 붙고, DB를 너무 자주 두드리지도 않는다.
    */
   def awaitRules(timeoutMillis: Long, intervalMillis: Long = 1000L): RuleSet = {
