@@ -199,6 +199,39 @@ services:
       timeout: 5s
       retries: 20
 
+  # 알림 처리 작업(G-07a · G-07b). 알림 서비스와 같은 이미지를 따로 띄우고 알림 저장만 켠다(ADR-176).
+  # 메시지를 PostgreSQL 연결 하나로 하나씩 저장한다(연결 풀 1). 목록 · 요약 · 스트림 컨테이너에서는 켜지 않는다.
+  alert-save:
+    build: { context: .., dockerfile: services/alert/Dockerfile }
+    env_file: [../.env, ../.env.secrets]
+    environment:
+      ALERT_DB_URL: jdbc:postgresql://postgres:5432/zerolog
+      ALERT_SAVE_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092   # 안쪽 리스너(평문). 9092는 SSL이다
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 1
+      MANAGEMENT_HEALTH_DB_ENABLED: "false"   # 헬스 확인이 저장용 연결 하나를 나눠 쓰지 않게 한다
+      # ml_service_url(G07a-T-004). 로컬에는 ML 서비스가 없어 시험 프로필의 흉내 ML 서버를 가리킨다.
+      # 시험 프로필 없이 띄우면 요청이 실패해 정탐 확률이 비고 Warn 로그만 남는다(알림 저장에는 영향 없음)
+      ML_SERVICE_URL: http://ml-mock:8000
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    healthcheck: *actuator
+
+  # 흉내 ML 서버(G07a-T-004) — 진짜 ML 서비스(G-36) 대신 정탐 확률 요청을 받는다. 시험 프로필에서만 뜬다.
+  # 응답을 정해 두고 받은 요청을 기록한다(tests/acceptance/alert/ml_mock.py).
+  ml-mock:
+    profiles: ["test"]
+    image: python:3.12-alpine
+    command: ["python", "/tests/alert/ml_mock.py"]
+    volumes:
+      - ../tests/acceptance:/tests:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
   # 인수조건 시험 컨테이너. 평소에는 뜨지 않는다(--profile test).
   test:
     profiles: ["test"]
@@ -217,6 +250,8 @@ services:
       G01_REDIS_HOST: redis
       G01_NIFI_URL: https://nifi:8443
       G01_LOCALSTACK_URL: http://localstack:4566
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      ML_MOCK_URL: http://ml-mock:8000
     volumes:
       - ../tests/acceptance:/tests:ro   # 시험을 고쳐도 다시 빌드하지 않는다
       - ./certs/ca.crt:/certs/ca.crt:ro
@@ -228,6 +263,8 @@ services:
       localstack: { condition: service_healthy }
       kibana: { condition: service_started }
       nifi-init: { condition: service_completed_successfully }
+      alert-save: { condition: service_healthy }
+      ml-mock: { condition: service_healthy }
 
 volumes:
   postgres-data:

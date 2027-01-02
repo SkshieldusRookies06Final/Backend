@@ -14,6 +14,18 @@ spring:
       connection-timeout: 2000
       # PostgreSQL이 아직 없어도 서비스는 뜬다
       initialization-fail-timeout: -1
+  # 알림 처리 작업(G-07a)만 쓴다. 목록 · 요약 · 스트림 컨테이너에는 리스너가 없어 Kafka에 붙지 않는다.
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: alert-save              # 하는 일(알림 저장)을 따른다. DLQ 단계 alert_save와 맞춘다
+      auto-offset-reset: earliest       # 커밋한 오프셋이 없으면 처음부터 — Kafka가 매일 새로 만들어진다
+      enable-auto-commit: false         # 메시지 하나를 끝낸 뒤(저장 · 중복)에만 커밋한다
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      max-poll-records: 50
+    listener:
+      ack-mode: manual_immediate
   jackson:
     # 응답 필드 이름은 snake_case(02-3_Alert.md "알림 응답 모양")
     property-naming-strategy: SNAKE_CASE
@@ -23,6 +35,14 @@ alert:
   list-limit: 100
   # 요약의 "최근" 시간 창(alert_summary_window_minutes)
   summary-window-minutes: 60
+  # 알림 처리 작업(G-07 명세 "알림 처리 작업"). 따로 띄우는 파드 하나에서만 켠다(ALERT_SAVE_ENABLED=true)
+  save:
+    enabled: ${ALERT_SAVE_ENABLED:false}
+    topic: alerts.new
+  # 정탐 확률 요청(G07a-T-004 · ADR-177 · ADR-178). 알림 처리 작업을 켠 파드만 쓴다
+  ml:
+    url: ${ML_SERVICE_URL:http://ml-service:8000}   # ml_service_url(G-36)
+    timeout: 3s                                     # ml_predict_timeout_seconds — 다시 시도하지 않는다
 
 management:
   endpoints:
