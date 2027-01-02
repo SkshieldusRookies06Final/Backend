@@ -14,3 +14,8 @@ dependencies {
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
     testImplementation 'org.testcontainers:testcontainers-kafka'
 }
+
+// 시험 DB는 data/postgres-init으로 만든다. 그 파일이 바뀌면 시험을 다시 돌린다.
+tasks.named('test') {
+    inputs.dir(rootProject.file('data/postgres-init')).withPathSensitivity(PathSensitivity.RELATIVE)
+}

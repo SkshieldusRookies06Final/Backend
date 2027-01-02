@@ -7,7 +7,7 @@ spring:
     name: alert-service
   datasource:
     # DB 계정 alert_service(G-01 10_service_accounts.sh가 만든다)
-    url: ${ALERT_DB_URL:jdbc:postgresql://localhost:5432/zerolog}
+    url: ${ALERT_DB_URL:jdbc:postgresql://postgres:5432/zerolog}
     username: ${ALERT_DB_USER:alert_service}
     password: ${ALERT_DB_PASSWORD:}
     hikari:

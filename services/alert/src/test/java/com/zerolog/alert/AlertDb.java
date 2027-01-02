@@ -34,9 +34,13 @@ public final class AlertDb {
         }
     }
 
+    /** 규칙 한 건. 알림 서비스는 `id` · `name`만 읽는다. 나머지는 테이블의 필수 열을 채우는 값이다. */
     public void rule(String id, String name) throws SQLException {
         try (Connection c = admin();
-             PreparedStatement ps = c.prepareStatement("INSERT INTO detect.detect_rules (id, name) VALUES (?, ?)")) {
+             PreparedStatement ps = c.prepareStatement("""
+                     INSERT INTO detect.detect_rules (id, name, engine, source_types, condition, priority, group_by)
+                     VALUES (?, ?, 'simple', '{cloudtrail}', '{}', 'P1', 'src_ip')
+                     """)) {
             ps.setString(1, id);
             ps.setString(2, name);
             ps.executeUpdate();
@@ -91,6 +95,16 @@ public final class AlertDb {
     /** 그 요원이 판정과 함께 종결한(CLOSED) 알림 한 건. */
     public long closed(String priority, Instant occurredAt, String assignee, String verdict) throws SQLException {
         return alert(priority, occurredAt, "R-002", null, "CLOSED", assignee, verdict);
+    }
+
+    /** 시험 준비 — 로그 소스(`source_type`)를 바꾼다. 넣을 때는 cloudtrail이다. */
+    public void sourceType(long id, String sourceType) throws SQLException {
+        try (Connection c = admin();
+             PreparedStatement ps = c.prepareStatement("UPDATE alert.alerts SET source_type = ? WHERE id = ?")) {
+            ps.setString(1, sourceType);
+            ps.setLong(2, id);
+            ps.executeUpdate();
+        }
     }
 
     /** 시험 준비 — 저장 시각(`created_at`)을 바꾼다. 요약의 "최근" 창 밖 알림을 만들 때 쓴다. */

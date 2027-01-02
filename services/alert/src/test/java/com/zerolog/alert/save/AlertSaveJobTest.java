@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -19,9 +18,7 @@ import tools.jackson.databind.node.ObjectNode;
  */
 class AlertSaveJobTest {
 
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine")
-            .withCopyFileToContainer(MountableFile.forClasspathResource("db/schema.sql"),
-                    "/docker-entrypoint-initdb.d/01_schema.sql");
+    static final PostgreSQLContainer POSTGRES = AlertPostgres.create();
 
     static {
         POSTGRES.start();

@@ -1,0 +1,39 @@
+{
+  "index_patterns": ["events-*"],
+  "template": {
+    "settings": {
+      "refresh_interval": "1s"
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "event_id": { "type": "keyword" },
+        "@timestamp": { "type": "date" },
+        "event_count": { "type": "integer" },
+        "ingested_at": { "type": "date" },
+        "source_type": { "type": "keyword" },
+        "host": { "type": "keyword" },
+        "action": { "type": "keyword" },
+        "event_name": { "type": "keyword" },
+        "http_method": { "type": "keyword" },
+        "url_path": { "type": "keyword" },
+        "url_query": { "type": "text" },
+        "user_agent": { "type": "keyword" },
+        "http_headers": { "type": "text" },
+        "rule_labels": { "type": "keyword" },
+        "src_ip": { "type": "keyword" },
+        "dst_ip": { "type": "ip" },
+        "dst_port": { "type": "integer_range" },
+        "user": { "type": "keyword" },
+        "user_type": { "type": "keyword" },
+        "cloud_account": { "type": "keyword" },
+        "cloud_region": { "type": "keyword" },
+        "src_country": { "type": "keyword" },
+        "asset_name": { "type": "keyword" },
+        "asset_criticality": { "type": "keyword" },
+        "message": { "type": "text" },
+        "raw": { "type": "text", "index": false }
+      }
+    }
+  }
+}

@@ -106,4 +106,31 @@ class AlertListFilterTest extends AlertServiceTestBase {
         assertThat(get("/alerts", A).body().path("total").asLong()).isEqualTo(2);
         assertThat(get("/alerts?priority=P1", A).body().path("total").asLong()).isEqualTo(1);
     }
+
+    /** G-07 결정 32 — 로그 소스로 거른다. total도 같은 거르기를 따른다. */
+    @Test
+    void filtersBySourceType() throws Exception {
+        long waf = DB.alert("P1", T);
+        DB.sourceType(waf, "aws_waf");
+        DB.alert("P1", T.minusSeconds(1)); // cloudtrail
+
+        Response r = get("/alerts?source_type=aws_waf", A);
+
+        assertThat(r.status()).isEqualTo(200);
+        assertThat(ids(r.body())).containsExactly(waf);
+        assertThat(r.body().path("total").asLong()).isEqualTo(1);
+    }
+
+    /** `source_type`을 여러 번 주면 합치고, 없으면 셋 다다. */
+    @Test
+    void repeatedSourceTypeIsCombinedAndDefaultIsAll() throws Exception {
+        long waf = DB.alert("P1", T);
+        DB.sourceType(waf, "aws_waf");
+        long web = DB.alert("P1", T.minusSeconds(1));
+        DB.sourceType(web, "web");
+        long trail = DB.alert("P1", T.minusSeconds(2));
+
+        assertThat(ids(get("/alerts?source_type=aws_waf&source_type=web", A).body())).containsExactly(waf, web);
+        assertThat(ids(get("/alerts", A).body())).containsExactly(waf, web, trail);
+    }
 }

@@ -22,7 +22,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.MountableFile;
 
 /**
  * 알림 처리 작업을 켠 서비스를 실제 Kafka · PostgreSQL 위에 띄운다(G07a-T-002).
@@ -35,9 +34,7 @@ class AlertSaveKafkaTest {
 
     static final String TOPIC = "alerts.new";
 
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine")
-            .withCopyFileToContainer(MountableFile.forClasspathResource("db/schema.sql"),
-                    "/docker-entrypoint-initdb.d/01_schema.sql");
+    static final PostgreSQLContainer POSTGRES = AlertPostgres.create();
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.3.2");
 
     static {
