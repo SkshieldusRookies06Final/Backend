@@ -1,0 +1,23 @@
+# 관제 대상 EC2에서 돈다. install.sh가 .env(KAFKA_BROKERS)와 ca.pem을 옆에 둔다.
+services:
+  fluent-bit:
+    image: fluent/fluent-bit:5.2.1
+    container_name: zerolog-fluent-bit
+    restart: unless-stopped
+    command: ["-c", "/etc/fluent-bit/fluent-bit.conf"]
+    environment:
+      KAFKA_BROKERS: ${KAFKA_BROKERS:?install.sh로 설치한다}
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /run/fluent-bit
+    volumes:
+      - ./fluent-bit.conf:/etc/fluent-bit/fluent-bit.conf:ro
+      - ./ca.pem:/etc/fluent-bit/ca.pem:ro
+      - /var/log/juice-shop:/var/log/juice-shop:ro
+      - buffer:/var/lib/fluent-bit
+    mem_limit: 256m
+
+volumes:
+  buffer:
