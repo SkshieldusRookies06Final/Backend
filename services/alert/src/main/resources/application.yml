@@ -1,0 +1,31 @@
+# 알림 서비스 설정. 비밀 값(ALERT_DB_PASSWORD)은 .env.secrets에서 온다.
+server:
+  port: ${ALERT_PORT:8080}
+
+spring:
+  application:
+    name: alert-service
+  datasource:
+    # DB 계정 alert_service(G-01 10_service_accounts.sh가 만든다)
+    url: ${ALERT_DB_URL:jdbc:postgresql://postgres:5432/zerolog}
+    username: ${ALERT_DB_USER:alert_service}
+    password: ${ALERT_DB_PASSWORD:}
+    hikari:
+      connection-timeout: 2000
+      # PostgreSQL이 아직 없어도 서비스는 뜬다
+      initialization-fail-timeout: -1
+  jackson:
+    # 응답 필드 이름은 snake_case(02-3_Alert.md "알림 응답 모양")
+    property-naming-strategy: SNAKE_CASE
+
+alert:
+  # 목록 응답 상한(기본 설계서 공통 기본값)
+  list-limit: 100
+  # 요약의 "최근" 시간 창(alert_summary_window_minutes)
+  summary-window-minutes: 60
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

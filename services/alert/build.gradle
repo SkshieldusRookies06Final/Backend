@@ -1,4 +1,18 @@
 // 알림 서비스 — 알림 조회 · 처리.
 // 플러그인 · Java · Spring 버전은 루트 build.gradle이 준다. 여기에는 이 서비스가 쓰는 의존성만 적는다(버전 없이).
 dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    runtimeOnly 'org.postgresql:postgresql'
+
+    // 실제 PostgreSQL 17을 컨테이너로 띄워 시험한다(Docker 필요)
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+}
+
+// 시험 DB는 data/postgres-init으로 만든다. 그 파일이 바뀌면 시험을 다시 돌린다.
+tasks.named('test') {
+    inputs.dir(rootProject.file('data/postgres-init')).withPathSensitivity(PathSensitivity.RELATIVE)
 }
