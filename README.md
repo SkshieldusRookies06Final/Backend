@@ -37,7 +37,7 @@
 1. 같은 폴더에 `Document`와 이 레포를 나란히 받는다 — `폴더/Document` · `폴더/backend`.
 2. 서비스: `./gradlew check`(Windows는 `gradlew.bat check`). Gradle을 따로 깔지 않는다.
 3. Spark 작업: `cd spark` 뒤 `sbt test`. sbt는 PC에 깐다(JDK 17).
-4. 전 구간: `.env.example`을 `.env`로 복사하고, 인프라 담당에게 받은 `.env.secrets`를 옆에 둔 뒤 `docker compose -f infra/docker-compose.yml --env-file .env up -d`. `.env.secrets`가 없으면 PostgreSQL 초기화와 인증 서비스 기동이 멈춘다.
+4. 전 구간: `.env.example`을 `.env`로 복사하고, 인프라 담당에게 받은 `.env.secrets`를 옆에 둔다. `bash scripts/gen-kafka-tls.sh`로 Kafka 인증서(`infra/certs`)를 만든 뒤(Windows는 Git Bash나 WSL에서) `docker compose -f infra/docker-compose.yml --env-file .env up -d`. `.env.secrets`가 없으면 PostgreSQL 초기화와 인증 서비스 기동이 멈추고, 인증서가 없으면 Kafka가 뜨지 않는다.
 5. 시작 클래스 · 설정 파일 · Dockerfile은 아직 없다. 서비스의 첫 태스크가 만든다. 의존성은 서비스의 `build.gradle`에 버전 없이 적는다.
 
 ## 일하는 법

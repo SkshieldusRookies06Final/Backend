@@ -81,6 +81,9 @@ public class AlertRepository {
                   count(*) FILTER (WHERE status IN ('NEW','ACK') AND priority = 'P3') AS open_p3,
                   count(*) FILTER (WHERE status = 'NEW') AS open_new,
                   count(*) FILTER (WHERE status = 'ACK') AS open_ack,
+                  count(*) FILTER (WHERE status = 'CLOSED' AND priority = 'P1') AS closed_p1,
+                  count(*) FILTER (WHERE status = 'CLOSED' AND priority = 'P2') AS closed_p2,
+                  count(*) FILTER (WHERE status = 'CLOSED' AND priority = 'P3') AS closed_p3,
                   count(*) FILTER (WHERE created_at >= now() - make_interval(mins => :window) AND priority = 'P1') AS recent_p1,
                   count(*) FILTER (WHERE created_at >= now() - make_interval(mins => :window) AND priority = 'P2') AS recent_p2,
                   count(*) FILTER (WHERE created_at >= now() - make_interval(mins => :window) AND priority = 'P3') AS recent_p3
@@ -89,6 +92,7 @@ public class AlertRepository {
         return new AlertSummary(
                 counts(row, "P1", "open_p1", "P2", "open_p2", "P3", "open_p3"),
                 counts(row, "NEW", "open_new", "ACK", "open_ack"),
+                counts(row, "P1", "closed_p1", "P2", "closed_p2", "P3", "closed_p3"),
                 counts(row, "P1", "recent_p1", "P2", "recent_p2", "P3", "recent_p3"),
                 window);
     }

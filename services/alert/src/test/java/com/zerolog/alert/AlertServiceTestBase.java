@@ -4,6 +4,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -16,14 +18,22 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 알림 서비스를 실제 PostgreSQL 17(Testcontainers) 위에 띄워 HTTP로 부르는 시험의 바탕.
+ * 스키마와 계정은 컴포즈와 같은 초기화 파일(`data/postgres-init`)로 만든다. 계정 비밀번호는 시험용 값이다.
  * 서비스는 `alert_service` 계정으로 붙는다. 게이트웨이 대신 `X-User-Id`를 직접 붙인다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public abstract class AlertServiceTestBase {
 
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine")
-            .withCopyFileToContainer(MountableFile.forClasspathResource("db/schema.sql"),
-                    "/docker-entrypoint-initdb.d/01_schema.sql");
+            .withEnv(Map.of(
+                    "AUTH_DB_PASSWORD", "auth_service",
+                    "DETECT_DB_PASSWORD", "detect_job",
+                    "NIFI_DB_PASSWORD", "nifi_enrich",
+                    "ALERT_DB_PASSWORD", "alert_service",
+                    "REPORT_DB_PASSWORD", "report_service",
+                    "ML_EXPORT_DB_PASSWORD", "ml_export"))
+            .withCopyFileToContainer(MountableFile.forHostPath(Path.of("../../data/postgres-init"), 0755),
+                    "/docker-entrypoint-initdb.d");
 
     static {
         POSTGRES.start();
